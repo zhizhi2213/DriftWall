@@ -10,6 +10,17 @@ nonisolated struct ReportingCrashScan: Codable, Equatable {
     private var claimed: Set<String>?
     private(set) var incidents: [String: Date]?
 
+    init(
+        checkedThrough: Date,
+        releaseSlices: Set<UUID> = [],
+        incidents: [String: Date]? = nil,
+    ) {
+        self.checkedThrough = checkedThrough
+        self.releaseSlices = releaseSlices
+        self.claimed = nil
+        self.incidents = incidents
+    }
+
     static let retention: TimeInterval = 7 * 24 * 60 * 60
     private static let capacity = 1_024
 

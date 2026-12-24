@@ -13,6 +13,27 @@ nonisolated struct AppearancePair: Codable, Equatable, Sendable {
     private(set) var membershipID: UUID? = UUID()
     private var deletion: Deletion? = nil
 
+    init(
+        owner: String,
+        counterpart: String,
+        swapped: Bool,
+        validation: Validation,
+        name: String? = nil,
+        deletionPending: Bool? = nil,
+        optimization: Optimization? = nil,
+        membershipID: UUID? = UUID(),
+    ) {
+        self.owner = owner
+        self.counterpart = counterpart
+        self.swapped = swapped
+        self.validation = validation
+        self.name = name
+        self.deletionPending = deletionPending
+        self.optimization = optimization
+        self.membershipID = membershipID
+        self.deletion = nil
+    }
+
     private struct Deletion: Codable, Equatable, Sendable {
         var token = UUID()
         let members: [String: DeletionMember]

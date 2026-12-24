@@ -816,7 +816,7 @@ struct LibraryItemMenu: View {
             let downloaded = workshop.item(id) != nil
             if downloaded {
                 Button("Show in All Wallpapers") { store.reveal(downloadID: id) }
-            } else if workshop.subscribeBlocker == nil {
+            } else {
                 Button("Get") { catalog.get(id) }
             }
             Button("Open Workshop Page") { workshop.openWorkshopPage(ofID: id) }

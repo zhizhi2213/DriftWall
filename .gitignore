@@ -73,6 +73,7 @@ Secrets.plist
 # Xcode build output
 DerivedData/
 build/
+dist/
 # Coverage output
 *.profraw
 
