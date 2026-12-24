@@ -19,7 +19,7 @@ enum SpiralRecovery {
 
     private static var lastRecoveryURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("phosphene-last-recovery")
+            .appendingPathComponent("driftwall-last-recovery")
     }
 
     /// A connection served at least one method → the Agent is talking to us normally.

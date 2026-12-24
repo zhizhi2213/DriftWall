@@ -119,11 +119,15 @@ final class WallpaperPrefsService {
     }
 
     private static var prefsURL: URL {
+        extensionDocsURL.appendingPathComponent("driftwall-prefs.json")
+    }
+
+    private static var legacyPrefsURL: URL {
         extensionDocsURL.appendingPathComponent("phosphene-prefs.json")
     }
 
     private static var stateURL: URL {
-        extensionDocsURL.appendingPathComponent("phosphene-state.json")
+        extensionDocsURL.appendingPathComponent("driftwall-state.json")
     }
 
     private struct PrefsFile: Codable {
@@ -215,7 +219,7 @@ final class WallpaperPrefsService {
     /// extension writes the time to `phosphene-last-recovery` in its container just before it
     /// signals, and macOS lets only this team's code write there.
     private static func extensionStampedRecovery(before now: Date) -> Bool {
-        let stampURL = extensionDocsURL.appendingPathComponent("phosphene-last-recovery")
+        let stampURL = extensionDocsURL.appendingPathComponent("driftwall-last-recovery")
         guard let data = try? Data(contentsOf: stampURL),
               let text = String(data: data, encoding: .utf8),
               let stamp = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -258,6 +262,14 @@ final class WallpaperPrefsService {
     private func loadPrefs() {
         loadingPrefs = true
         defer { loadingPrefs = false }
+        let fm = FileManager.default
+        // One-time migration from legacy `phosphene-*` filenames inside the DriftWall container.
+        if !fm.fileExists(atPath: Self.prefsURL.path), fm.fileExists(atPath: Self.legacyPrefsURL.path) {
+            try? fm.moveItem(at: Self.legacyPrefsURL, to: Self.prefsURL)
+        }
+        for legacy in ["phosphene-prefs.json", "phosphene-state.json", "phosphene-last-recovery"] {
+            try? fm.removeItem(at: Self.extensionDocsURL.appendingPathComponent(legacy))
+        }
         let data: Data
         do {
             data = try Data(contentsOf: Self.prefsURL)

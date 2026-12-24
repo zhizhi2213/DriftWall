@@ -1,7 +1,10 @@
 import AppKit
 import AVFoundation
+import CoreImage
+import CoreVideo
 import Foundation
 import os
+import UniformTypeIdentifiers
 
 enum VideoDeploymentService {
     /// Extension container where the wallpaper extension looks for video files.
@@ -11,7 +14,19 @@ enum VideoDeploymentService {
     /// The library folder holding one subfolder per video (media + metadata + thumbnail).
     static let videosFolderURL = extensionDocsURL.appendingPathComponent("videos", isDirectory: true)
 
-    /// Copy a video file into the extension's VideoLibrary folder structure.
+    /// Media types accepted by the library chooser and drag-and-drop: videos plus JPG/PNG/HEIC still images.
+    nonisolated static let supportedImageTypes: [UTType] = [.jpeg, .png, .heic]
+    nonisolated static let supportedMediaTypes: [UTType] = [
+        .movie, .video, .mpeg4Movie, .quickTimeMovie, .jpeg, .png, .heic,
+    ]
+
+    nonisolated static func isStaticImage(_ url: URL) -> Bool {
+        guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+        return supportedImageTypes.contains { type.conforms(to: $0) }
+    }
+
+    /// Copy a video file (or wrap a JPG/PNG/HEIC image into a tiny 2-frame HEVC `.mov`)
+    /// into the extension's VideoLibrary folder structure.
     /// Creates `Documents/videos/<uuid>/video.<ext>` + metadata.json.
     /// Probes the video with AVFoundation to populate resolution, fps, and duration.
     /// Skips deployment if a video with the same filename already exists.
@@ -22,10 +37,12 @@ enum VideoDeploymentService {
     static func deployVideo(url: URL, name: String? = nil, onError: ((any Error) -> Void)? = nil) async -> String? {
         let fileManager = FileManager.default
         let videosDir = videosFolderURL
+        let isImage = isStaticImage(url)
+        let targetFilename = isImage ? "\(url.deletingPathExtension().lastPathComponent).mov" : url.lastPathComponent
 
-        // Dedup: skip if a video with the same filename already exists in the library
-        if listEntries().contains(where: { $0.filename == url.lastPathComponent }) {
-            Log.video.info("Video '\(url.lastPathComponent)' already in library, skipping deploy")
+        // Dedup: skip if an entry with the same filename already exists in the library
+        if listEntries().contains(where: { $0.filename == targetFilename }) {
+            Log.video.info("Video '\(targetFilename)' already in library, skipping deploy")
             return nil
         }
 
@@ -36,22 +53,33 @@ enum VideoDeploymentService {
         do {
             try Task.checkCancellation()
             try fileManager.createDirectory(at: dir, withIntermediateDirectories: true)
+            let mediaSourceURL: URL
+            if isImage {
+                let encoded = dir.appendingPathComponent(".encoded-still.mov")
+                try await encodeStillImageToVideo(from: url, to: encoded)
+                mediaSourceURL = encoded
+            } else {
+                mediaSourceURL = url
+            }
             _ = try await stageEntry(
-                from: url,
+                from: mediaSourceURL,
                 in: dir,
                 id: id,
                 name: name ?? VideoDisplayName.pretty(from: url.deletingPathExtension().lastPathComponent),
-                filename: url.lastPathComponent,
+                filename: targetFilename,
             )
+            if isImage {
+                try? fileManager.removeItem(at: mediaSourceURL)
+            }
 
             let published = try AppearancePair.withLibraryLock(in: videosDir) {
                 try Task.checkCancellation()
-                guard !listEntries().contains(where: { $0.filename == url.lastPathComponent }) else { return false }
+                guard !listEntries().contains(where: { $0.filename == targetFilename }) else { return false }
                 try fileManager.moveItem(at: dir, to: videosDir.appendingPathComponent(id))
                 return true
             }
             guard published else { return nil }
-            Log.video.info("Deployed video '\(url.lastPathComponent)' as \(id)")
+            Log.video.info("Deployed \(isImage ? "image" : "video") '\(targetFilename)' as \(id)")
             notifyExtensionLibraryChanged()
             return id
         } catch {
@@ -60,6 +88,86 @@ enum VideoDeploymentService {
                 onError?(error)
             }
             return nil
+        }
+    }
+
+    /// Wraps a static image (JPG/PNG/HEIC) into a lightweight 2-frame (2 fps, 1.0 s) all-keyframe
+    /// HEVC `.mov` with Rec.709 color tags so it works natively across desktop, lock screen,
+    /// shuffle, collections, and light/dark pairs with near-zero memory and CPU usage.
+    @concurrent
+    private nonisolated static func encodeStillImageToVideo(from sourceURL: URL, to outputURL: URL) async throws {
+        let resolved = sourceURL.resolvingSymlinksInPath()
+        guard let ciImage = CIImage(contentsOf: resolved, options: [.applyOrientationProperty: true]),
+              !ciImage.extent.isEmpty else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let oriented = ciImage.transformed(
+            by: CGAffineTransform(translationX: -ciImage.extent.origin.x, y: -ciImage.extent.origin.y),
+        )
+        let width = max(2, Int(oriented.extent.width.rounded()) & ~1)
+        let height = max(2, Int(oriented.extent.height.rounded()) & ~1)
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        let sx = CGFloat(width) / oriented.extent.width
+        let sy = CGFloat(height) / oriented.extent.height
+        let fitted = (sx == 1 && sy == 1) ? oriented : oriented.transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+        let composited = fitted.composited(over: CIImage(color: .black).cropped(to: bounds))
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mov)
+        let videoSettings: [String: Any] = [
+            AVVideoCodecKey: AVVideoCodecType.hevc,
+            AVVideoWidthKey: width,
+            AVVideoHeightKey: height,
+            AVVideoColorPropertiesKey: [
+                AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+                AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+                AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+            ],
+            AVVideoCompressionPropertiesKey: [
+                AVVideoMaxKeyFrameIntervalKey: 1,
+                AVVideoAllowFrameReorderingKey: false,
+                AVVideoQualityKey: 0.92,
+            ],
+        ]
+        let input = AVAssetWriterInput(mediaType: .video, outputSettings: videoSettings)
+        input.expectsMediaDataInRealTime = false
+        let pixelAttributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ]
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+            assetWriterInput: input,
+            sourcePixelBufferAttributes: pixelAttributes,
+        )
+        guard writer.canAdd(input) else { throw AVError(.exportFailed) }
+        writer.add(input)
+        guard writer.startWriting() else { throw writer.error ?? AVError(.exportFailed) }
+        writer.startSession(atSourceTime: .zero)
+
+        guard let pool = adaptor.pixelBufferPool else { throw AVError(.exportFailed) }
+        var buffer: CVPixelBuffer?
+        guard unsafe CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer) == kCVReturnSuccess,
+              let pixelBuffer = buffer else {
+            throw AVError(.exportFailed)
+        }
+        let colorSpace = CGColorSpace(name: CGColorSpace.itur_709) ?? CGColorSpaceCreateDeviceRGB()
+        CIContext().render(composited, to: pixelBuffer, bounds: bounds, colorSpace: colorSpace)
+
+        for frameIndex: Int64 in 0 ..< 2 {
+            try Task.checkCancellation()
+            while !input.isReadyForMoreMediaData {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            guard adaptor.append(pixelBuffer, withPresentationTime: CMTime(value: frameIndex, timescale: 2)) else {
+                throw writer.error ?? AVError(.exportFailed)
+            }
+        }
+        writer.endSession(atSourceTime: CMTime(value: 2, timescale: 2))
+        input.markAsFinished()
+        await writer.finishWriting()
+        guard writer.status == .completed else {
+            throw writer.error ?? AVError(.exportFailed)
         }
     }
 

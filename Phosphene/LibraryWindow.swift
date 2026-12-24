@@ -169,13 +169,12 @@ private struct LibraryRoot: View {
     }
 
     private func importDropped(_ urls: [URL]) {
-        let videoTypes: [UTType] = [.movie, .video, .mpeg4Movie, .quickTimeMovie]
-        let videos = urls.filter { url in
+        let media = urls.filter { url in
             guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
-            return videoTypes.contains { type.conforms(to: $0) }
+            return VideoDeploymentService.supportedMediaTypes.contains { type.conforms(to: $0) }
         }
-        guard !videos.isEmpty else { return }
-        store.importVideos(videos)
+        guard !media.isEmpty else { return }
+        store.importVideos(media)
     }
 }
 

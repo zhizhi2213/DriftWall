@@ -74,7 +74,7 @@ nonisolated enum WEBaker {
             throw WEError.unsupported(blocker)
         }
         let scratch = FileManager.default.temporaryDirectory
-            .appendingPathComponent("phosphene-we-\(UUID().uuidString)")
+            .appendingPathComponent("driftwall-we-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
 

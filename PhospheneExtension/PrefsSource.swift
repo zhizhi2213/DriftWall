@@ -1,11 +1,11 @@
 import Foundation
 
-/// Turns the app-written `phosphene-prefs.json` into `prefsLoaded` events: once at
+/// Turns the app-written `driftwall-prefs.json` into `prefsLoaded` events: once at
 /// launch and again on every `app.driftwall.prefsChanged` notification.
 enum PrefsSource {
     private static var prefsURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("phosphene-prefs.json")
+            .appendingPathComponent("driftwall-prefs.json")
     }
 
     static func start() {

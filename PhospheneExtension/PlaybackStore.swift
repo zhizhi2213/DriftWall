@@ -37,7 +37,7 @@ final class PlaybackStore {
 
     private static var stateURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("phosphene-state.json")
+            .appendingPathComponent("driftwall-state.json")
     }
 
     private init() {

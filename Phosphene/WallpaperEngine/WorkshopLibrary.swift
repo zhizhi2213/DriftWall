@@ -128,7 +128,7 @@ final class WorkshopLibrary {
         let cutoff = Date.now.addingTimeInterval(-86_400)
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
         for url in (try? manager.contentsOfDirectory(at: manager.temporaryDirectory, includingPropertiesForKeys: Array(keys))) ?? []
-            where url.lastPathComponent.hasPrefix("phosphene-we-") || url.lastPathComponent.hasPrefix("wallpaper-engine-") {
+            where url.lastPathComponent.hasPrefix("driftwall-we-") || url.lastPathComponent.hasPrefix("phosphene-we-") || url.lastPathComponent.hasPrefix("wallpaper-engine-") {
             guard let modified = try? url.resourceValues(forKeys: keys).contentModificationDate, modified < cutoff else { continue }
             try? manager.removeItem(at: url)
         }
