@@ -461,7 +461,7 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
             let canHandoff = !coldStart && acquisition.hasWallpaperID
             let cachedStill = acquisition.cachedStill
             let seedSource = acquisition.seedSource
-            Task(name: "Create renderer \(key)") {
+            Task.detached(name: "Create renderer \(key)") {
                 let renderer: VideoRenderer
                 do {
                     renderer = try await VideoRenderer.create(rootLayer: boxedRoot.value, videoURL: videoURL, stillImage: cachedStill, seedSource: seedSource)
@@ -485,10 +485,9 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
                     traceLog("  [acquire] cold start → replied after still seeded for \(videoURL.lastPathComponent)")
                 }
                 await PlaybackStore.shared.follow(renderer, surface: key)
-                let handoff: VideoRenderer.StartHandoff? = if canHandoff, let pair = selector.pair, let choiceConfiguration {
-                    Self.appearanceHandoff(to: key, choice: choiceConfiguration, pair: pair, renderer: renderer)
-                } else {
-                    nil
+                var handoff: VideoRenderer.StartHandoff?
+                if canHandoff, let pair = selector.pair, let choiceConfiguration {
+                    handoff = Self.appearanceHandoff(to: key, choice: choiceConfiguration, pair: pair, renderer: renderer)
                 }
                 let predecessor = PlaybackReducer.selectionPredecessor(of: key, in: PlaybackStore.snapshot)
                     .flatMap { SurfaceRegistry.shared.surface(for: $0)?.renderer }
@@ -667,20 +666,25 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
         let key = uuid.flatMap { registry.key(forWallpaperID: $0) }
         let surface = key.flatMap { registry.surface(for: $0) }
         let renderer = surface?.renderer
+        let fallback: (WallpaperSnapshotSelection?, String)? = renderer == nil
+            ? Self.snapshotFallback(for: key, surface: surface, registry: registry)
+            : nil
         let pid = connectionPID
-        Task {
+        Task.detached {
             let selection: WallpaperSnapshotSelection?
             let fallbackRoute: String
             if let renderer {
                 selection = await renderer.snapshotSelection(requestedAt: requestedAt)
                 fallbackRoute = "no-renderer"
+            } else if let fallback {
+                (selection, fallbackRoute) = fallback
             } else {
-                (selection, fallbackRoute) = Self.snapshotFallback(for: key, surface: surface, registry: registry)
+                selection = nil
+                fallbackRoute = "unavailable"
             }
-            let snapshot: (payload: AnyObject, route: String, format: OSType)? = if let selection {
-                await createSnapshotViaRuntime(selection, requestedAt: requestedAt)
-            } else {
-                nil
+            var snapshot: (payload: AnyObject, route: String, format: OSType)?
+            if let selection {
+                snapshot = await createSnapshotViaRuntime(selection, requestedAt: requestedAt)
             }
             reply(snapshot?.payload, nil)
             if verboseLoggingEnabled {
