@@ -18,6 +18,8 @@ enum LibrarySection: Hashable, RawRepresentable {
     case workshopReady
     /// One Steam library or added folder, by ``WorkshopSource/id``.
     case workshopSource(String)
+    /// Active and failed native Steam downloads.
+    case downloading
     /// The Steam Workshop's listing of Wallpaper Engine wallpapers.
     case catalog
 
@@ -28,6 +30,7 @@ enum LibrarySection: Hashable, RawRepresentable {
         case "inUse": self = .inUse
         case "workshop": self = .workshopAll
         case "workshop.ready": self = .workshopReady
+        case "workshop.downloading": self = .downloading
         case "workshop.catalog": self = .catalog
         default:
             if rawValue.hasPrefix("collection:") {
@@ -49,6 +52,7 @@ enum LibrarySection: Hashable, RawRepresentable {
         case .workshopAll: "workshop"
         case .workshopReady: "workshop.ready"
         case let .workshopSource(id): "source:\(id)"
+        case .downloading: "workshop.downloading"
         case .catalog: "workshop.catalog"
         }
     }
@@ -59,6 +63,8 @@ enum LibrarySection: Hashable, RawRepresentable {
         case videos
         /// Wallpaper Engine wallpapers on this Mac.
         case downloads
+        /// Active and failed Steam downloads.
+        case transfers
         /// Wallpapers on the Steam Workshop.
         case catalog
     }
@@ -67,6 +73,7 @@ enum LibrarySection: Hashable, RawRepresentable {
         switch self {
         case .allVideos, .lightDarkPairs, .inUse, .collection: .videos
         case .workshopAll, .workshopReady, .workshopSource: .downloads
+        case .downloading: .transfers
         case .catalog: .catalog
         }
     }

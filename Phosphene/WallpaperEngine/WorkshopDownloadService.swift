@@ -11,12 +11,26 @@ final class WorkshopDownloadService {
         case failed(String)
     }
 
+    struct ItemMeta: Equatable {
+        let title: String
+        let previewURL: URL?
+        let kind: WorkshopKind?
+    }
+
+    struct QueueEntry: Identifiable, Equatable {
+        let id: String
+        let state: ItemState
+        let meta: ItemMeta?
+    }
+
     static let wallpaperEngineAppID: UInt32 = 431_960
     static let sharedAssetsDepotID: UInt32 = 431_961
 
     let session = SteamNativeSession()
 
     private(set) var states: [String: ItemState] = [:]
+    private(set) var metadata: [String: ItemMeta] = [:]
+    private(set) var order: [String] = []
     private(set) var isDownloadingAssets = false
     private(set) var assetsProgress: Double = 0
     private(set) var assetsError: String?
@@ -53,6 +67,49 @@ final class WorkshopDownloadService {
         states[id]
     }
 
+    var orderedEntries: [QueueEntry] {
+        order.compactMap { id in
+            guard let state = states[id] else { return nil }
+            return QueueEntry(id: id, state: state, meta: metadata[id])
+        }
+    }
+
+    var activeDownloadCount: Int {
+        let items = states.values.count {
+            if case .downloading = $0 { return true }
+            return false
+        }
+        return items + (isDownloadingAssets ? 1 : 0)
+    }
+
+    var badgeCount: Int {
+        states.count + ((isDownloadingAssets || assetsError != nil) ? 1 : 0)
+    }
+
+    var hasFailures: Bool {
+        assetsError != nil || states.values.contains {
+            if case .failed = $0 { return true }
+            return false
+        }
+    }
+
+    var activeSummary: (title: String, progress: Double, count: Int)? {
+        let activeItems = orderedEntries.compactMap { entry -> (title: String, progress: Double)? in
+            guard case let .downloading(progress, _, _) = entry.state else { return nil }
+            let title = entry.meta?.title ?? String(localized: "Workshop #\(entry.id)")
+            return (title, progress)
+        }
+        if let first = activeItems.first {
+            let totalCount = activeItems.count + (isDownloadingAssets ? 1 : 0)
+            let avg = activeItems.map(\.progress).reduce(0, +) / Double(activeItems.count)
+            return (first.title, avg, totalCount)
+        }
+        if isDownloadingAssets {
+            return (String(localized: "Shared Scene Assets"), assetsProgress, 1)
+        }
+        return nil
+    }
+
     func presentSignIn() {
         isSignInSheetPresented = true
         if session.qr == .idle {
@@ -80,7 +137,13 @@ final class WorkshopDownloadService {
 
     // MARK: - Workshop item download
 
-    func download(itemID: String) {
+    func download(itemID: String, title: String? = nil, previewURL: URL? = nil, kind: WorkshopKind? = nil) {
+        if let title, !title.isEmpty {
+            metadata[itemID] = ItemMeta(title: title, previewURL: previewURL, kind: kind)
+        }
+        if !order.contains(itemID) {
+            order.insert(itemID, at: 0)
+        }
         guard let numericID = UInt64(itemID), numericID > 0 else {
             states[itemID] = .failed(String(localized: "Invalid Workshop item ID."))
             return
@@ -103,17 +166,36 @@ final class WorkshopDownloadService {
         }
     }
 
+    func retry(itemID: String) {
+        let meta = metadata[itemID]
+        download(itemID: itemID, title: meta?.title, previewURL: meta?.previewURL, kind: meta?.kind)
+    }
+
     func cancelDownload(itemID: String) {
         tasks.removeValue(forKey: itemID)?.cancel()
         if case .downloading = states[itemID] {
             states.removeValue(forKey: itemID)
+            order.removeAll { $0 == itemID }
         }
     }
 
     func clearFailure(itemID: String) {
         if case .failed = states[itemID] {
             states.removeValue(forKey: itemID)
+            order.removeAll { $0 == itemID }
         }
+    }
+
+    func clearAllFailures() {
+        assetsError = nil
+        let failedIDs = states.compactMap { id, state -> String? in
+            if case .failed = state { return id }
+            return nil
+        }
+        for id in failedIDs {
+            states.removeValue(forKey: id)
+        }
+        order.removeAll { states[$0] == nil }
     }
 
     func cancelAll() {
@@ -126,6 +208,7 @@ final class WorkshopDownloadService {
             if case .downloading = $0.value { return false }
             return true
         }
+        order.removeAll { states[$0] == nil }
     }
 
     private func performItemDownload(itemID: String, numericID: UInt64) async {
@@ -162,9 +245,11 @@ final class WorkshopDownloadService {
             try fileManager.moveItem(at: staging, to: destination)
 
             states.removeValue(forKey: itemID)
+            order.removeAll { $0 == itemID }
             onItemDownloaded?(itemID)
         } catch is CancellationError {
             states.removeValue(forKey: itemID)
+            order.removeAll { $0 == itemID }
         } catch {
             states[itemID] = .failed(Self.friendlyMessage(for: error))
             SteamLog.error("Workshop download \(itemID) failed: \(error.localizedDescription)")

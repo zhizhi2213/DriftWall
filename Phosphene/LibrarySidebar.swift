@@ -7,6 +7,7 @@ import SwiftUI
 struct LibrarySidebar: View {
     @Environment(LibraryStore.self) private var store
     @Environment(WorkshopLibrary.self) private var workshop
+    @Environment(WorkshopDownloadService.self) private var downloader
     @AppStorage("librarySidebarShowsCollections") private var showsCollections = true
 
     var body: some View {
@@ -40,6 +41,7 @@ struct LibrarySidebar: View {
             Section("Wallpaper Engine") {
                 row(Text("All Wallpapers"), symbol: "rectangle.stack", count: counts.wallpapers, tag: .workshopAll)
                 row(Text("Ready to Make"), symbol: "wand.and.sparkles", count: counts.readyToMake, tag: .workshopReady)
+                row(Text("Downloading"), symbol: "arrow.down.circle", count: downloader.badgeCount, tag: .downloading)
                 row(Text("Workshop"), symbol: "globe", count: 0, tag: .catalog)
                 ForEach(store.showsSources ? workshop.sources : []) { source in
                     row(

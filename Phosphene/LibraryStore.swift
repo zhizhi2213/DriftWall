@@ -158,7 +158,7 @@ final class LibraryStore {
         return workshop.items.compactMap { item -> WorkshopRow? in
             let status = workshop.status(of: item)
             switch section {
-            case .workshopReady where !Self.isReadyToMake(status):
+            case .workshopReady where !Self.isReadyToMake(item, status: status):
                 return nil
             case let .workshopSource(id) where item.sourceID != id:
                 return nil
@@ -175,13 +175,17 @@ final class LibraryStore {
     }
 
     /// Whether a wallpaper belongs in Ready to Make: it can become a video and has no
-    /// current one, or one is being made. The section's rows and its sidebar count both
-    /// use this.
-    private static func isReadyToMake(_ status: WorkshopLibrary.ItemStatus) -> Bool {
+    /// current one, is being made, or is a Scene waiting on shared scene assets.
+    private static func isReadyToMake(_ item: WorkshopItem, status: WorkshopLibrary.ItemStatus) -> Bool {
         switch status {
         case .available, .outdated, .failed, .queued, .rendering: true
-        case .made, .unsupported: false
+        case .made: false
+        case .unsupported: item.kind == .scene && item.assets == nil
         }
+    }
+
+    var hasScenesNeedingAssets: Bool {
+        workshop.items.contains { $0.kind == .scene && $0.assets == nil }
     }
 
     struct Counts: Equatable {
@@ -200,7 +204,7 @@ final class LibraryStore {
             inUse: entries.count { inUse.contains($0.id) },
             pairs: pairs.count,
             wallpapers: workshop.items.count,
-            readyToMake: workshop.items.count { Self.isReadyToMake(workshop.status(of: $0)) },
+            readyToMake: workshop.items.count { Self.isReadyToMake($0, status: workshop.status(of: $0)) },
             collections: Dictionary(uniqueKeysWithValues: collections.map { ($0.id, members(of: $0).count) }),
         )
     }
@@ -241,12 +245,12 @@ final class LibraryStore {
 
     /// Whether the section shows as a grid of icons: the Workshop listing always does.
     var showsIcons: Bool {
-        viewMode == .icons || section.content == .catalog
+        (viewMode == .icons && section.content != .transfers) || section.content == .catalog
     }
 
     /// Whether the selection is files on this Mac, which Quick Look and Finder can show.
     var hasLocalSelection: Bool {
-        section.content != .catalog && hasSelection
+        section.content != .catalog && section.content != .transfers && hasSelection
     }
 
     // MARK: - Loading
@@ -345,6 +349,7 @@ final class LibraryStore {
         switch section.content {
         case .videos: videoRows.map(\.id)
         case .downloads: workshopRows.map(\.id)
+        case .transfers: []
         case .catalog: catalog.items.map(\.id)
         }
     }
@@ -355,6 +360,7 @@ final class LibraryStore {
             switch section.content {
             case .videos: videoSelection
             case .downloads: workshop.staged
+            case .transfers: []
             case .catalog: catalog.selection
             }
         }
@@ -362,6 +368,7 @@ final class LibraryStore {
             switch section.content {
             case .videos: videoSelection = newValue
             case .downloads: workshop.staged = newValue
+            case .transfers: break
             case .catalog: catalog.selection = newValue
             }
         }
@@ -441,7 +448,7 @@ final class LibraryStore {
             let item = id.flatMap(workshop.item) ?? workshopRows.first { workshop.staged.contains($0.id) }?.item
             guard let url = item.flatMap(quickLookURL(for:)) else { return }
             quickLookURLs = [url]
-        case .catalog:
+        case .transfers, .catalog:
             return
         }
         quickLookURL = quickLookURLs.first
@@ -471,7 +478,7 @@ final class LibraryStore {
                 (pairs[entry.id]?.members ?? [entry]).map(VideoDeploymentService.videoURL(for:))
             }
         case .downloads: workshop.items.filter { ids.contains($0.id) }.map(\.folder)
-        case .catalog: []
+        case .transfers, .catalog: []
         }
         guard !urls.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting(urls)

@@ -109,3 +109,144 @@ struct CatalogBrowser: View {
         }
     }
 }
+
+/// Active and failed native Steam downloads (wallpapers and shared scene assets).
+struct DownloadsQueueView: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(WorkshopDownloadService.self) private var downloader
+
+    private var filteredEntries: [WorkshopDownloadService.QueueEntry] {
+        let query = store.search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return downloader.orderedEntries }
+        return downloader.orderedEntries.filter { entry in
+            entry.id.localizedStandardContains(query)
+                || (entry.meta?.title.localizedStandardContains(query) ?? false)
+        }
+    }
+
+    private var showsAssetsRow: Bool {
+        downloader.isDownloadingAssets || downloader.assetsError != nil
+    }
+
+    var body: some View {
+        let entries = filteredEntries
+        if entries.isEmpty, !showsAssetsRow {
+            if !store.search.isEmpty {
+                ContentUnavailableView.search(text: store.search)
+            } else {
+                ContentUnavailableView {
+                    Label("No Active Downloads", systemImage: "arrow.down.circle")
+                } description: {
+                    Text("Wallpapers you download from the Steam Workshop appear here with live progress.")
+                } actions: {
+                    Button("Browse Steam Workshop") { store.section = .catalog }
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        } else {
+            List {
+                if showsAssetsRow {
+                    assetsRow
+                }
+                ForEach(entries) { entry in
+                    downloadRow(entry)
+                }
+            }
+            .listStyle(.inset(alternatesRowBackgrounds: true))
+        }
+    }
+
+    private var assetsRow: some View {
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(.quaternary)
+                .frame(width: 48, height: 27)
+                .overlay {
+                    Image(systemName: "square.stack.3d.up")
+                        .imageScale(.small)
+                        .foregroundStyle(.secondary)
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Shared Scene Assets")
+                    .font(.headline)
+                if downloader.isDownloadingAssets {
+                    ProgressView(value: downloader.assetsProgress)
+                    Text(downloader.assetsProgress.formatted(.percent.precision(.fractionLength(0))))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else if let error = downloader.assetsError {
+                    Text(verbatim: error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 12)
+            if downloader.isDownloadingAssets {
+                Button("Cancel") { downloader.cancelAssetsDownload() }
+            } else {
+                Button("Try Again") { downloader.downloadSceneAssets() }
+                Button("Dismiss") { downloader.clearAllFailures() }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private func downloadRow(_ entry: WorkshopDownloadService.QueueEntry) -> some View {
+        HStack(spacing: 12) {
+            RowThumbnail(
+                url: entry.meta?.previewURL,
+                placeholder: entry.meta?.kind?.symbol ?? "arrow.down.circle",
+            )
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(verbatim: entry.meta?.title ?? String(localized: "Workshop #\(entry.id)"))
+                        .font(.headline)
+                        .lineLimit(1)
+                    if let kind = entry.meta?.kind {
+                        Text(verbatim: kind.name)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(.quaternary, in: Capsule())
+                    }
+                }
+                switch entry.state {
+                case let .downloading(progress, done, total):
+                    if total > 0 {
+                        ProgressView(value: progress)
+                        let doneText = ByteCountFormatter.string(fromByteCount: Int64(clamping: done), countStyle: .file)
+                        let totalText = ByteCountFormatter.string(fromByteCount: Int64(clamping: total), countStyle: .file)
+                        let pct = progress.formatted(.percent.precision(.fractionLength(0)))
+                        Text(verbatim: "\(doneText) / \(totalText) · \(pct)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    } else {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                        Text("Connecting to Steam…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                case let .failed(reason):
+                    Text(verbatim: reason)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                }
+            }
+            Spacer(minLength: 12)
+            switch entry.state {
+            case .downloading:
+                Button("Cancel") { downloader.cancelDownload(itemID: entry.id) }
+            case .failed:
+                Button("Try Again") { downloader.retry(itemID: entry.id) }
+                Button("Dismiss") { downloader.clearFailure(itemID: entry.id) }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}

@@ -124,7 +124,8 @@ final class CatalogStore {
 
     /// Download a wallpaper directly via DriftWall's native Steam client.
     func get(_ id: String) {
-        downloader.download(itemID: id)
+        let item = items.first { $0.id == id }
+        downloader.download(itemID: id, title: item?.title, previewURL: item?.preview, kind: item?.kind)
     }
 
     func cancel(_ id: String) {

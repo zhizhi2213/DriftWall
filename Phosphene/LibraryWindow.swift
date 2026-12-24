@@ -208,6 +208,7 @@ private struct LibraryDetail: View {
         switch store.section.content {
         case .videos: Text("Search Videos")
         case .downloads: Text("Search Wallpapers")
+        case .transfers: Text("Search Downloads")
         case .catalog: Text("Search the Workshop")
         }
     }
@@ -216,6 +217,8 @@ private struct LibraryDetail: View {
         switch store.section {
         case .catalog:
             String(localized: "Workshop")
+        case .downloading:
+            String(localized: "Downloading")
         case .allVideos:
             String(localized: "All Videos")
         case .lightDarkPairs:
@@ -238,6 +241,7 @@ private struct LibraryDetail: View {
 private struct LibraryContent: View {
     @Environment(LibraryStore.self) private var store
     @Environment(CatalogStore.self) private var catalog
+    @Environment(WorkshopDownloadService.self) private var downloader
 
     var body: some View {
         switch store.section.content {
@@ -264,11 +268,28 @@ private struct LibraryContent: View {
                     WorkshopEmptyState()
                 }
             }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if store.hasScenesNeedingAssets, !downloader.hasSceneAssets {
+                    SceneAssetsBanner()
+                }
+            }
             .navigationSubtitle(Text("\(rows.count) wallpapers"))
+        case .transfers:
+            DownloadsQueueView()
+                .navigationSubtitle(transfersSubtitle)
         case .catalog:
             CatalogBrowser()
                 .navigationSubtitle(catalogSubtitle)
         }
+    }
+
+    private var transfersSubtitle: String {
+        let active = downloader.activeDownloadCount
+        if active > 0 {
+            return String(localized: "\(active) active")
+        }
+        let total = downloader.badgeCount
+        return total > 0 ? String(localized: "\(total) failed") : ""
     }
 
     /// How many wallpapers the listing holds, in short form: "2.6M wallpapers".
@@ -295,6 +316,7 @@ private struct LibraryContent: View {
 private struct LibraryToolbar: ToolbarContent {
     @Environment(LibraryStore.self) private var store
     @Environment(CatalogStore.self) private var catalog
+    @Environment(WorkshopDownloadService.self) private var downloader
 
     var body: some ToolbarContent {
         @Bindable var store = store
@@ -310,6 +332,17 @@ private struct LibraryToolbar: ToolbarContent {
                 .pickerStyle(.menu)
                 .disabled(catalog.isSearching)
                 .help("Sort the Workshop’s wallpapers")
+            }
+        } else if content == .transfers {
+            if downloader.hasFailures {
+                ToolbarItem {
+                    Button("Clear Failed") { downloader.clearAllFailures() }
+                }
+            }
+            if downloader.activeDownloadCount > 0 {
+                ToolbarItem {
+                    Button("Cancel All") { downloader.cancelAll() }
+                }
             }
         } else {
             ToolbarItem {
@@ -370,6 +403,7 @@ private struct LibraryToolbar: ToolbarContent {
 private struct LibraryStatusBar: View {
     @Environment(LibraryStore.self) private var store
     @Environment(WorkshopLibrary.self) private var workshop
+    @Environment(WorkshopDownloadService.self) private var downloader
 
     var body: some View {
         @Bindable var store = store
@@ -382,6 +416,26 @@ private struct LibraryStatusBar: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Button("Stop") { workshop.cancelAll() }
+                    .buttonStyle(.link)
+            } else if let summary = downloader.activeSummary {
+                if summary.progress > 0 {
+                    ProgressView(value: summary.progress)
+                        .progressViewStyle(.circular)
+                        .controlSize(.mini)
+                } else {
+                    ProgressView()
+                        .controlSize(.mini)
+                }
+                Button {
+                    store.section = .downloading
+                } label: {
+                    Text(verbatim: downloadingSummary(summary))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .buttonStyle(.plain)
+                .help("View active downloads")
+                Button("Stop") { downloader.cancelAll() }
                     .buttonStyle(.link)
             } else {
                 Button {
@@ -429,6 +483,54 @@ private struct LibraryStatusBar: View {
         let waiting = workshop.queue.count
         let base = String(localized: "Making “\(item.title)” · \(percent)")
         return waiting > 0 ? String(localized: "\(base) · \(waiting) waiting") : base
+    }
+
+    private func downloadingSummary(_ summary: (title: String, progress: Double, count: Int)) -> String {
+        let percent = summary.progress.formatted(.percent.precision(.fractionLength(0)))
+        if summary.count > 1 {
+            return String(localized: "Downloading \(summary.count) items · \(percent)")
+        }
+        return summary.progress > 0
+            ? String(localized: "Downloading “\(summary.title)” · \(percent)")
+            : String(localized: "Downloading “\(summary.title)”…")
+    }
+}
+
+/// Prompts the user to download Wallpaper Engine's shared scene assets once so downloaded
+/// Scene wallpapers can be baked into low-memory videos.
+private struct SceneAssetsBanner: View {
+    @Environment(WorkshopDownloadService.self) private var downloader
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "square.stack.3d.up")
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Scene wallpapers need Wallpaper Engine’s shared assets (one-time download) to bake into looping videos.")
+                    .font(.callout)
+                if let error = downloader.assetsError {
+                    Text(verbatim: error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+            Spacer(minLength: 12)
+            if downloader.isDownloadingAssets {
+                ProgressView(value: downloader.assetsProgress)
+                    .frame(width: 96)
+                Button("Cancel") { downloader.cancelAssetsDownload() }
+            } else {
+                Button("Download Shared Scene Assets") {
+                    downloader.downloadSceneAssets()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
@@ -485,17 +587,18 @@ private struct WorkshopEmptyState: View {
             ContentUnavailableView {
                 Label("Nothing to Make", systemImage: "checkmark.circle")
             } description: {
-                Text("Subscribe to more wallpapers on the Steam Workshop and they appear here.")
+                Text("Video wallpapers are added to All Videos automatically. Downloaded Scene wallpapers appear here to bake into low-memory videos.")
             } actions: {
-                Button("Open Steam Workshop") { workshop.openWorkshop() }
+                Button("Browse Steam Workshop") { store.section = .catalog }
+                    .buttonStyle(.borderedProminent)
             }
         } else if !workshop.sources.isEmpty {
             ContentUnavailableView {
                 Label("No Wallpapers Yet", systemImage: "square.and.arrow.down")
             } description: {
-                Text("Wallpaper Engine is installed. Subscribe to wallpapers on the Steam Workshop and they appear here.")
+                Text("Browse the Steam Workshop inside DriftWall to download video or scene wallpapers.")
             } actions: {
-                Button("Open Steam Workshop") { workshop.openWorkshop() }
+                Button("Browse Steam Workshop") { store.section = .catalog }
                     .buttonStyle(.borderedProminent)
             }
         } else {

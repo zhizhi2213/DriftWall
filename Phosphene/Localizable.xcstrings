@@ -4,6 +4,66 @@
     "%@": {
       "shouldTranslate": false
     },
+    "%@ (Dark)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（深色）"
+          }
+        }
+      }
+    },
+    "%@ (Light)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（浅色）"
+          }
+        }
+      }
+    },
+    "%@ Converted": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 转换版"
+          }
+        }
+      }
+    },
+    "%@ Pair": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 明暗配对"
+          }
+        }
+      }
+    },
+    "%@ light": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浅色占 %@"
+          }
+        }
+      }
+    },
+    "%@ wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 张壁纸"
+          }
+        }
+      }
+    },
     "%@ · %lld waiting": {
       "localizations": {
         "en": {
@@ -60,6 +120,16 @@
         }
       }
     },
+    "%lld active": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项进行中"
+          }
+        }
+      }
+    },
     "%lld can become videos": {
       "localizations": {
         "en": {
@@ -84,6 +154,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 个可以制作成视频"
+          }
+        }
+      }
+    },
+    "%lld failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 项失败"
           }
         }
       }
@@ -198,66 +278,6 @@
     },
     "%lld × %lld": {
       "shouldTranslate": false
-    },
-    "%@ (Dark)": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@（深色）"
-          }
-        }
-      }
-    },
-    "%@ (Light)": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@（浅色）"
-          }
-        }
-      }
-    },
-    "%@ Converted": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 转换版"
-          }
-        }
-      }
-    },
-    "%@ Pair": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 明暗配对"
-          }
-        }
-      }
-    },
-    "%@ light": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "浅色占 %@"
-          }
-        }
-      }
-    },
-    "%@ wallpapers": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ 张壁纸"
-          }
-        }
-      }
     },
     "%lld × %lld px · %@ fps · %@ s": {
       "localizations": {
@@ -439,16 +459,6 @@
         }
       }
     },
-    "Add a video, a collection, or a folder of Wallpaper Engine wallpapers": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "添加视频、精选集，或一个存放 Wallpaper Engine 墙纸的文件夹"
-          }
-        }
-      }
-    },
     "Add Folder": {
       "localizations": {
         "zh-Hans": {
@@ -465,16 +475,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加文件夹…"
-          }
-        }
-      }
-    },
-    "Add to Collection": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "添加到精选集"
           }
         }
       }
@@ -556,6 +556,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "将视频添加到资料库\n即可开始使用"
+          }
+        }
+      }
+    },
+    "Add a video, a collection, or a folder of Wallpaper Engine wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "添加视频、精选集，或一个存放 Wallpaper Engine 墙纸的文件夹"
+          }
+        }
+      }
+    },
+    "Add to Collection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "添加到精选集"
           }
         }
       }
@@ -800,12 +820,52 @@
         }
       }
     },
+    "Browse Steam Workshop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览创意工坊"
+          }
+        }
+      }
+    },
+    "Browse the Steam Workshop inside DriftWall to download video or scene wallpapers.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 DriftWall 内的“创意工坊”即可直接扫码下载视频或场景壁纸。"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "取消"
+          }
+        }
+      }
+    },
+    "Cancel All": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部取消"
+          }
+        }
+      }
+    },
+    "Can’t Reach the Workshop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接创意工坊"
           }
         }
       }
@@ -820,12 +880,12 @@
         }
       }
     },
-    "Can’t Reach the Workshop": {
+    "Check for Updates…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法连接创意工坊"
+            "value": "检查更新…"
           }
         }
       }
@@ -846,16 +906,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "立即检查更新"
-          }
-        }
-      }
-    },
-    "Check for Updates…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "检查更新…"
           }
         }
       }
@@ -1030,6 +1080,16 @@
         }
       }
     },
+    "Clear Failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除失败项"
+          }
+        }
+      }
+    },
     "Click to open in Quick Look": {
       "localizations": {
         "zh-Hans": {
@@ -1096,6 +1156,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "转换前，请先确认如何处理未标注动态范围的源视频。"
+          }
+        }
+      }
+    },
+    "Connecting to Steam…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接 Steam…"
           }
         }
       }
@@ -1252,16 +1322,6 @@
         }
       }
     },
-    "Couldn’t check for updates": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法检查更新"
-          }
-        }
-      }
-    },
     "Couldn’t Import Video": {
       "localizations": {
         "zh-Hans": {
@@ -1278,6 +1338,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法移除优化版本"
+          }
+        }
+      }
+    },
+    "Couldn’t check for updates": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法检查更新"
           }
         }
       }
@@ -1532,22 +1602,22 @@
         }
       }
     },
-    "Delete the collection “%@”?": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "要删除精选集“%@”吗？"
-          }
-        }
-      }
-    },
     "Delete Video": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "删除视频"
+          }
+        }
+      }
+    },
+    "Delete the collection “%@”?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "要删除精选集“%@”吗？"
           }
         }
       }
@@ -1612,6 +1682,16 @@
         }
       }
     },
+    "Dismiss": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忽略"
+          }
+        }
+      }
+    },
     "Display": {
       "localizations": {
         "zh-Hans": {
@@ -1632,12 +1712,102 @@
         }
       }
     },
+    "Download": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载"
+          }
+        }
+      }
+    },
+    "Download Shared Scene Assets": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载场景共享素材"
+          }
+        }
+      }
+    },
+    "Download progress and retry controls appear in the list.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载进度和重试操作显示在左侧列表中。"
+          }
+        }
+      }
+    },
     "Downloaded": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "已下载"
+          }
+        }
+      }
+    },
+    "Downloading": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载中"
+          }
+        }
+      }
+    },
+    "Downloading %lld items · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载 %lld 项 · %@"
+          }
+        }
+      }
+    },
+    "Downloading from Steam": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从 Steam 下载"
+          }
+        }
+      }
+    },
+    "Downloading shared scene assets…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载场景共享素材…"
+          }
+        }
+      }
+    },
+    "Downloading “%@” · %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载“%@” · %@"
+          }
+        }
+      }
+    },
+    "Downloading “%@”…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在下载“%@”…"
           }
         }
       }
@@ -2232,22 +2402,22 @@
         }
       }
     },
-    "Install updates automatically": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自动安装更新"
-          }
-        }
-      }
-    },
     "Install Wallpaper Engine in Sevoflurane’s Steam to get wallpapers from here.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "在 Sevoflurane 的 Steam 中安装 Wallpaper Engine 后即可在此获取壁纸。"
+          }
+        }
+      }
+    },
+    "Install updates automatically": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动安装更新"
           }
         }
       }
@@ -2754,6 +2924,16 @@
         }
       }
     },
+    "No Active Downloads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无下载任务"
+          }
+        }
+      }
+    },
     "No Downloads Yet": {
       "localizations": {
         "zh-Hans": {
@@ -3054,22 +3234,22 @@
         }
       }
     },
-    "Open Wallpaper Settings…": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开墙纸设置…"
-          }
-        }
-      }
-    },
     "Open Wallpaper Settings": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "打开墙纸设置"
+          }
+        }
+      }
+    },
+    "Open Wallpaper Settings…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开墙纸设置…"
           }
         }
       }
@@ -3557,22 +3737,22 @@
         }
       }
     },
-    "Release Notes": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "版本说明"
-          }
-        }
-      }
-    },
     "Regenerate Variants": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "重新生成优化版本"
+          }
+        }
+      }
+    },
+    "Release Notes": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本说明"
           }
         }
       }
@@ -3607,22 +3787,22 @@
         }
       }
     },
-    "Remove from Collection": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "从精选集中移除"
-          }
-        }
-      }
-    },
     "Remove Variants": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "移除优化版本"
+          }
+        }
+      }
+    },
+    "Remove from Collection": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "从精选集中移除"
           }
         }
       }
@@ -3767,6 +3947,16 @@
         }
       }
     },
+    "Scene wallpapers need Wallpaper Engine’s shared assets (one-time download) to bake into looping videos.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "场景壁纸需先一次性下载 Wallpaper Engine 共享素材，才可烘焙为低内存循环视频。"
+          }
+        }
+      }
+    },
     "Scenes need OpenGL.": {
       "localizations": {
         "zh-Hans": {
@@ -3793,16 +3983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索下载内容"
-          }
-        }
-      }
-    },
-    "Search the Workshop": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "搜索创意工坊"
           }
         }
       }
@@ -3837,22 +4017,22 @@
         }
       }
     },
+    "Search the Workshop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索创意工坊"
+          }
+        }
+      }
+    },
     "See what's new in version %@": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "查看 %@ 版本的新功能"
-          }
-        }
-      }
-    },
-    "Select a wallpaper to view its details.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择一张壁纸以查看其详细信息。"
           }
         }
       }
@@ -3883,6 +4063,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "请在“墙纸”设置中\n选择墙纸"
+          }
+        }
+      }
+    },
+    "Select a wallpaper to view its details.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一张壁纸以查看其详细信息。"
           }
         }
       }
@@ -3937,22 +4127,22 @@
         }
       }
     },
+    "Shared Scene Assets": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "场景共享素材"
+          }
+        }
+      }
+    },
     "Show Downloads": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "显示下载内容"
-          }
-        }
-      }
-    },
-    "Show in All Wallpapers": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在“所有壁纸”中显示"
           }
         }
       }
@@ -3973,6 +4163,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "以图标或列表显示"
+          }
+        }
+      }
+    },
+    "Show in All Wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“所有壁纸”中显示"
           }
         }
       }
@@ -4003,6 +4203,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "大小"
+          }
+        }
+      }
+    },
+    "Software Update": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "软件更新"
           }
         }
       }
@@ -4137,12 +4347,12 @@
         }
       }
     },
-    "Steam is downloading it": {
+    "Steam": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Steam 正在下载"
+            "value": "Steam"
           }
         }
       }
@@ -4153,6 +4363,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Steam 创意工坊"
+          }
+        }
+      }
+    },
+    "Steam is downloading it": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steam 正在下载"
           }
         }
       }
@@ -4623,22 +4843,22 @@
         }
       }
     },
-    "Update failed": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新失败"
-          }
-        }
-      }
-    },
     "Update Sevoflurane to get wallpapers from here.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "更新 Sevoflurane 后即可在此获取壁纸。"
+          }
+        }
+      }
+    },
+    "Update failed": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新失败"
           }
         }
       }
@@ -4763,6 +4983,16 @@
         }
       }
     },
+    "Video wallpapers are added to All Videos automatically. Downloaded Scene wallpapers appear here to bake into low-memory videos.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频壁纸下载后会自动加入“全部视频”；下载的场景壁纸会显示在此处，可烘焙为低内存循环视频。"
+          }
+        }
+      }
+    },
     "Videos are compatible": {
       "localizations": {
         "zh-Hans": {
@@ -4779,6 +5009,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示"
+          }
+        }
+      }
+    },
+    "View active downloads": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看正在进行的下载"
           }
         }
       }
@@ -4903,6 +5143,16 @@
         }
       }
     },
+    "Wallpapers you download from the Steam Workshop appear here with live progress.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 Steam 创意工坊下载的壁纸会在此显示实时进度。"
+          }
+        }
+      }
+    },
     "Web": {
       "localizations": {
         "zh-Hans": {
@@ -5013,6 +5263,16 @@
         }
       }
     },
+    "Workshop #%@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "创意工坊 #%@"
+          }
+        }
+      }
+    },
     "Workshop Page": {
       "localizations": {
         "zh-Hans": {
@@ -5087,16 +5347,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "为列表"
-          }
-        }
-      }
-    },
-    "Software Update": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "软件更新"
           }
         }
       }

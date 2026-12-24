@@ -805,6 +805,7 @@ struct LibraryItemMenu: View {
             switch store.section.content {
             case .videos: videoItems(ids)
             case .downloads: downloadItems(ids)
+            case .transfers: EmptyView()
             case .catalog: catalogItems(ids)
             }
         }

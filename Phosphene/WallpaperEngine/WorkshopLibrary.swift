@@ -98,10 +98,10 @@ final class WorkshopLibrary {
     func refreshAndAutoAddVideo(id: String) {
         Task {
             let folders = manualFolders
-            var known: [String: (modified: Date, assessment: WorkshopAssessment)] = [:]
+            var known: [String: (modified: Date, hasAssets: Bool, assessment: WorkshopAssessment)] = [:]
             for item in items {
                 if let assessment = assessments[item.id] {
-                    known[item.id] = (item.modified, assessment)
+                    known[item.id] = (item.modified, item.assets != nil, assessment)
                 }
             }
             let (sources, items, assessments) = await Self.scan(folders: folders, known: known)
@@ -168,10 +168,10 @@ final class WorkshopLibrary {
         }
         isScanning = true
         let folders = manualFolders
-        var known: [String: (modified: Date, assessment: WorkshopAssessment)] = [:]
+        var known: [String: (modified: Date, hasAssets: Bool, assessment: WorkshopAssessment)] = [:]
         for item in items {
             if let assessment = assessments[item.id] {
-                known[item.id] = (item.modified, assessment)
+                known[item.id] = (item.modified, item.assets != nil, assessment)
             }
         }
         Task {
@@ -195,7 +195,7 @@ final class WorkshopLibrary {
     /// `known` keeps its assessment rather than having its scene parsed again.
     @concurrent
     private nonisolated static func scan(
-        folders: [URL], known: [String: (modified: Date, assessment: WorkshopAssessment)],
+        folders: [URL], known: [String: (modified: Date, hasAssets: Bool, assessment: WorkshopAssessment)],
     ) async -> ([WorkshopSource], [WorkshopItem], [String: WorkshopAssessment]) {
         let sources = WorkshopDiscovery.findSources(manualFolders: folders)
         var items: [WorkshopItem] = []
@@ -211,7 +211,9 @@ final class WorkshopLibrary {
         items.sort { $0.modified > $1.modified }
         var assessments: [String: WorkshopAssessment] = [:]
         for item in items {
-            if let previous = known[item.id], previous.modified == item.modified {
+            if let previous = known[item.id],
+               previous.modified == item.modified,
+               previous.hasAssets == (item.assets != nil) {
                 assessments[item.id] = previous.assessment
             } else {
                 assessments[item.id] = WorkshopDiscovery.assess(item)

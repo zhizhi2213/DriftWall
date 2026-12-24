@@ -45,6 +45,8 @@ struct LibraryInspector: View {
             } else {
                 emptySelection(Text("Select wallpapers to see what Phosphene can make of them."))
             }
+        case .transfers:
+            emptySelection(Text("Download progress and retry controls appear in the list."))
         case .catalog:
             if let item = catalog.selectedItem {
                 CatalogInspector(item: item)
