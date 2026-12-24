@@ -453,35 +453,60 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
         let registry = SurfaceRegistry.shared
         let coldStart = !registry.hasLiveRenderer(onDisplay: key.displayID, isPreview: acquisition.destination.isPreview)
 
-        // Claim this surface's single create slot; a racing acquire that lost skips.
-        if registry.claimRendererCreate(for: key) {
-            traceLog("  Setting up VideoRenderer with: \(videoURL.lastPathComponent) (coldStart=\(coldStart))")
-            let boxedRoot = SendableBox(value: rootLayer)
-            let boxedReply = SendableBox(value: replyObj)
-            let boxedStill = SendableBox(value: acquisition.cachedStill)
-            let canHandoff = !coldStart && acquisition.hasWallpaperID
-            let seedSource = acquisition.seedSource
-            Task.detached(name: "Create renderer \(key)") {
-                await Self.runRendererSetup(
-                    boxedRoot: boxedRoot,
-                    boxedReply: boxedReply,
-                    boxedStill: boxedStill,
-                    seedSource: seedSource,
-                    key: key,
-                    choiceConfiguration: choiceConfiguration,
-                    contextId: contextId,
-                    videoURL: videoURL,
-                    selector: selector,
-                    coldStart: coldStart,
-                    canHandoff: canHandoff,
-                    reply: reply,
-                )
-            }
-        } else {
+        guard registry.claimRendererCreate(for: key) else {
             traceLog("  [acquire] renderer create already in flight for \(key) — skipping duplicate (create path)")
             reply(replyObj, nil)
+            refreshBMPSnapshot(for: key)
+            return
         }
+        traceLog("  Setting up VideoRenderer with: \(videoURL.lastPathComponent) (coldStart=\(coldStart))")
+        Self.launchRendererSetup(
+            boxedRoot: SendableBox(value: rootLayer),
+            boxedReply: SendableBox(value: replyObj),
+            boxedStill: SendableBox(value: acquisition.cachedStill),
+            seedSource: acquisition.seedSource,
+            key: key,
+            choiceConfiguration: choiceConfiguration,
+            contextId: contextId,
+            videoURL: videoURL,
+            selector: selector,
+            coldStart: coldStart,
+            canHandoff: !coldStart && acquisition.hasWallpaperID,
+            reply: reply,
+        )
         refreshBMPSnapshot(for: key)
+    }
+
+    private static func launchRendererSetup(
+        boxedRoot: SendableBox<CALayer>,
+        boxedReply: SendableBox<AnyObject>,
+        boxedStill: SendableBox<CGImage?>,
+        seedSource: FileIdentity?,
+        key: SurfaceKey,
+        choiceConfiguration: String?,
+        contextId: UInt32,
+        videoURL: URL,
+        selector: VideoSourceSelection,
+        coldStart: Bool,
+        canHandoff: Bool,
+        reply: @escaping AcquireReply,
+    ) {
+        Task.detached {
+            await WallpaperXPCHandler.runRendererSetup(
+                boxedRoot: boxedRoot,
+                boxedReply: boxedReply,
+                boxedStill: boxedStill,
+                seedSource: seedSource,
+                key: key,
+                choiceConfiguration: choiceConfiguration,
+                contextId: contextId,
+                videoURL: videoURL,
+                selector: selector,
+                coldStart: coldStart,
+                canHandoff: canHandoff,
+                reply: reply,
+            )
+        }
     }
 
     private static func runRendererSetup(
