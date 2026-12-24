@@ -1,0 +1,841 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 100;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0B123B6B308406F7003E2449 /* Propofol in Frameworks */ = {isa = PBXBuildFile; productRef = 7B0000000000000000000002 /* Propofol */; };
+		0B123B6C308406F7003E2449 /* Digoxin in Frameworks */ = {isa = PBXBuildFile; productRef = 7C0000000000000000000002 /* Digoxin */; };
+		0B33648A2F4FCB4B00060732 /* DriftWallExtension.appex in Embed ExtensionKit Extensions */ = {isa = PBXBuildFile; fileRef = 0B3364832F4FCB4B00060732 /* DriftWallExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0B486A22303E6604001CB276 /* TiptoeGitHub in Frameworks */ = {isa = PBXBuildFile; productRef = 7A0000000000000000000002 /* TiptoeGitHub */; };
+		7E5700000000000000000A0A /* TiptoeGitHub in Frameworks */ = {isa = PBXBuildFile; productRef = 7A0000000000000000000002 /* TiptoeGitHub */; };
+		503D6302AD5342CC81DB19EB /* Digoxin in Frameworks */ = {isa = PBXBuildFile; productRef = 72120ABB95EC40999E12258D /* Digoxin */; };
+		7D0000000000000000000003 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0000000000000000000002 /* libzstd */; };
+		7D0000000000000000000005 /* libzstd in Frameworks */ = {isa = PBXBuildFile; productRef = 7D0000000000000000000004 /* libzstd */; };
+		7E0000000000000000000003 /* SWCompression in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0000000000000000000002 /* SWCompression */; };
+		7E0000000000000000000005 /* SWCompression in Frameworks */ = {isa = PBXBuildFile; productRef = 7E0000000000000000000004 /* SWCompression */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0B3364882F4FCB4B00060732 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA9B91C12E900B9E008812A9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0B3364822F4FCB4B00060732;
+			remoteInfo = PhospheneExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		0B33648B2F4FCB4B00060732 /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolder = Product;
+			files = (
+				0B33648A2F4FCB4B00060732 /* DriftWallExtension.appex in Embed ExtensionKit Extensions */,
+			);
+			name = "Embed ExtensionKit Extensions";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0B3364832F4FCB4B00060732 /* DriftWallExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.extensionkit-extension"; includeInIndex = 0; path = DriftWallExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E5700000000000000000A01 /* PhospheneTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhospheneTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA9B91C92E900B9E008812A9 /* DriftWall.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DriftWall.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		0B33648E2F4FCB4B00060732 /* Exceptions for "PhospheneExtension" folder in "PhospheneExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 0B3364822F4FCB4B00060732 /* PhospheneExtension */;
+		};
+		7E5700000000000000000AA3 /* Shared media types in Phosphene */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AppearancePair.swift,
+				FileIdentity.swift,
+				HDRMode.swift,
+				LegacyStillProvenance.swift,
+				VideoVariant.swift,
+				VideoCollection.swift,
+			);
+			target = AA9B91C82E900B9E008812A9 /* Phosphene */;
+		};
+		7E5700000000000000000AA1 /* Exceptions for "PhospheneExtension" folder in "PhospheneTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AppearancePair.swift,
+				AppearanceTransition.swift,
+				CachedFrame.swift,
+				ExternalWallpaperToneMap.swift,
+				FileIdentity.swift,
+				HDRMode.swift,
+				GeometryVerdict.swift,
+				LegacyStillProvenance.swift,
+				Logging.swift,
+				MatchedFrameBlender.swift,
+				MatchedFrameStream.swift,
+				MovingAppearance.swift,
+				PairRendition.swift,
+				PlaybackModel.swift,
+				PlaybackPolicy.swift,
+				RampMath.swift,
+				RuntimeHelpers.swift,
+				SnapshotCreation.swift,
+				StillFrame.swift,
+				VariantSelection.swift,
+				VideoLibrary.swift,
+				"VideoRenderer+Appearance.swift",
+				"VideoRenderer+Playback.swift",
+				VideoRenderer.swift,
+				VideoVariant.swift,
+				VideoCollection.swift,
+			);
+			target = 7E5700000000000000000A03 /* PhospheneTests */;
+		};
+		7E5700000000000000000AA2 /* Exceptions for "Phosphene" folder in "PhospheneTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				LibraryGridMetrics.swift,
+				VideoProbe.swift,
+				PairEligibility.swift,
+				OcclusionMath.swift,
+				PathSafety.swift,
+				ReportingConsent.swift,
+				UpdateActivity.swift,
+				UsageCounting.swift,
+				WallpaperEngine/GL.swift,
+				WallpaperEngine/WEBaker.swift,
+				WallpaperEngine/WEFileSystem.swift,
+				WallpaperEngine/WEParticles.swift,
+				WallpaperEngine/WERenderer.swift,
+				WallpaperEngine/WEResources.swift,
+				WallpaperEngine/WEScene.swift,
+				WallpaperEngine/WEShader.swift,
+				WallpaperEngine/WETexture.swift,
+				WallpaperEngine/WorkshopCatalog.swift,
+				WallpaperEngine/WorkshopDiscovery.swift,
+				VideoWorkGate.swift,
+				WallpaperStoreParser.swift,
+				Steam/SteamContentDecompressor.swift,
+				Steam/SteamDepotCrypto.swift,
+				Steam/SteamDepotManifest.swift,
+				Steam/SteamKeyValues.swift,
+				Steam/SteamProto.swift,
+				Steam/SteamRefreshToken.swift,
+			);
+			target = 7E5700000000000000000A03 /* PhospheneTests */;
+		};
+		7E5700000000000000000AA4 /* Shared media probe in PhospheneExtension */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				VideoProbe.swift,
+			);
+			target = 0B3364822F4FCB4B00060732 /* PhospheneExtension */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		0B3364842F4FCB4B00060732 /* PhospheneExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7E5700000000000000000AA3 /* Shared media types in Phosphene */,
+				0B33648E2F4FCB4B00060732 /* Exceptions for "PhospheneExtension" folder in "PhospheneExtension" target */,
+				7E5700000000000000000AA1 /* Exceptions for "PhospheneExtension" folder in "PhospheneTests" target */,
+			);
+			path = PhospheneExtension;
+			sourceTree = "<group>";
+		};
+		7E5700000000000000000A02 /* PhospheneTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PhospheneTests;
+			sourceTree = "<group>";
+		};
+		AA9B91CB2E900B9E008812A9 /* Phosphene */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				7E5700000000000000000AA2 /* Exceptions for "Phosphene" folder in "PhospheneTests" target */,
+				7E5700000000000000000AA4 /* Shared media probe in PhospheneExtension */,
+			);
+			path = Phosphene;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0B3364802F4FCB4B00060732 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		7E5700000000000000000A06 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				503D6302AD5342CC81DB19EB /* Digoxin in Frameworks */,
+				7E5700000000000000000A0A /* TiptoeGitHub in Frameworks */,
+				7D0000000000000000000005 /* libzstd in Frameworks */,
+				7E0000000000000000000005 /* SWCompression in Frameworks */,
+			);
+		};
+		AA9B91C62E900B9E008812A9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				0B123B6C308406F7003E2449 /* Digoxin in Frameworks */,
+				0B123B6B308406F7003E2449 /* Propofol in Frameworks */,
+				0B486A22303E6604001CB276 /* TiptoeGitHub in Frameworks */,
+				7D0000000000000000000003 /* libzstd in Frameworks */,
+				7E0000000000000000000003 /* SWCompression in Frameworks */,
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		AA9B91C02E900B9E008812A9 = {
+			isa = PBXGroup;
+			children = (
+				AA9B91CB2E900B9E008812A9 /* Phosphene */,
+				0B3364842F4FCB4B00060732 /* PhospheneExtension */,
+				7E5700000000000000000A02 /* PhospheneTests */,
+				AA9B91CA2E900B9E008812A9 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		AA9B91CA2E900B9E008812A9 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				AA9B91C92E900B9E008812A9 /* DriftWall.app */,
+				0B3364832F4FCB4B00060732 /* DriftWallExtension.appex */,
+				7E5700000000000000000A01 /* PhospheneTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0B3364822F4FCB4B00060732 /* PhospheneExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0B33648F2F4FCB4B00060732 /* Build configuration list for PBXNativeTarget "PhospheneExtension" */;
+			buildPhases = (
+				0B33647F2F4FCB4B00060732 /* Sources */,
+				0B3364802F4FCB4B00060732 /* Frameworks */,
+				0B3364812F4FCB4B00060732 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				0B3364842F4FCB4B00060732 /* PhospheneExtension */,
+			);
+			name = PhospheneExtension;
+			productName = DriftWallExtension;
+			productReference = 0B3364832F4FCB4B00060732 /* DriftWallExtension.appex */;
+			productType = "com.apple.product-type.extensionkit-extension";
+		};
+		7E5700000000000000000A03 /* PhospheneTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7E5700000000000000000A04 /* Build configuration list for PBXNativeTarget "PhospheneTests" */;
+			buildPhases = (
+				7E5700000000000000000A05 /* Sources */,
+				7E5700000000000000000A06 /* Frameworks */,
+				7E5700000000000000000A07 /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				7E5700000000000000000A02 /* PhospheneTests */,
+			);
+			name = PhospheneTests;
+			packageProductDependencies = (
+				72120ABB95EC40999E12258D /* Digoxin */,
+				7A0000000000000000000002 /* TiptoeGitHub */,
+				7D0000000000000000000004 /* libzstd */,
+				7E0000000000000000000004 /* SWCompression */,
+			);
+			productName = PhospheneTests;
+			productReference = 7E5700000000000000000A01 /* PhospheneTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		AA9B91C82E900B9E008812A9 /* Phosphene */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA9B91D42E900B9F008812A9 /* Build configuration list for PBXNativeTarget "Phosphene" */;
+			buildPhases = (
+				AA9B91C52E900B9E008812A9 /* Sources */,
+				AA9B91C62E900B9E008812A9 /* Frameworks */,
+				AA9B91C72E900B9E008812A9 /* Resources */,
+				0B33648B2F4FCB4B00060732 /* Embed ExtensionKit Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0B3364892F4FCB4B00060732 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				AA9B91CB2E900B9E008812A9 /* Phosphene */,
+			);
+			name = Phosphene;
+			packageProductDependencies = (
+				7A0000000000000000000002 /* TiptoeGitHub */,
+				7B0000000000000000000002 /* Propofol */,
+				7C0000000000000000000002 /* Digoxin */,
+				7D0000000000000000000002 /* libzstd */,
+				7E0000000000000000000002 /* SWCompression */,
+			);
+			productName = DriftWall;
+			productReference = AA9B91C92E900B9E008812A9 /* DriftWall.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		AA9B91C12E900B9E008812A9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2620;
+				LastUpgradeCheck = 2640;
+				TargetAttributes = {
+					0B3364822F4FCB4B00060732 = {
+						CreatedOnToolsVersion = 26.2;
+					};
+					7E5700000000000000000A03 = {
+						CreatedOnToolsVersion = 26.2;
+					};
+					AA9B91C82E900B9E008812A9 = {
+						CreatedOnToolsVersion = 26.0.1;
+					};
+				};
+			};
+			buildConfigurationList = AA9B91C42E900B9E008812A9 /* Build configuration list for PBXProject "Phosphene" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"zh-Hans",
+			);
+			mainGroup = AA9B91C02E900B9E008812A9;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7A0000000000000000000001 /* XCRemoteSwiftPackageReference "Tiptoe" */,
+				7B0000000000000000000001 /* XCRemoteSwiftPackageReference "propofol" */,
+				7C0000000000000000000001 /* XCRemoteSwiftPackageReference "digoxin" */,
+				7D0000000000000000000001 /* XCRemoteSwiftPackageReference "zstd" */,
+				7E0000000000000000000001 /* XCRemoteSwiftPackageReference "SWCompression" */,
+			);
+			preferredProjectObjectVersion = 90;
+			productRefGroup = AA9B91CA2E900B9E008812A9 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AA9B91C82E900B9E008812A9 /* Phosphene */,
+				0B3364822F4FCB4B00060732 /* PhospheneExtension */,
+				7E5700000000000000000A03 /* PhospheneTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0B3364812F4FCB4B00060732 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		7E5700000000000000000A07 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		AA9B91C72E900B9E008812A9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0B33647F2F4FCB4B00060732 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		7E5700000000000000000A05 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		AA9B91C52E900B9E008812A9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0B3364892F4FCB4B00060732 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0B3364822F4FCB4B00060732 /* PhospheneExtension */;
+			targetProxy = 0B3364882F4FCB4B00060732 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		0B33648C2F4FCB4B00060732 /* Debug configuration for PBXNativeTarget "PhospheneExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PhospheneExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = DriftWallExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.driftwall.extension;
+				PRODUCT_NAME = DriftWallExtension;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "PhospheneExtension/WallpaperExtension-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		0B33648D2F4FCB4B00060732 /* Release configuration for PBXNativeTarget "PhospheneExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PhospheneExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = DriftWallExtension;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.driftwall.extension;
+				PRODUCT_NAME = DriftWallExtension;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "PhospheneExtension/WallpaperExtension-Bridging-Header.h";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		7E5700000000000000000A08 /* Debug configuration for PBXNativeTarget "PhospheneTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.driftwall.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		7E5700000000000000000A09 /* Release configuration for PBXNativeTarget "PhospheneTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.driftwall.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AA9B91D22E900B9F008812A9 /* Debug configuration for PBXProject "Phosphene" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		AA9B91D32E900B9F008812A9 /* Release configuration for PBXProject "Phosphene" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INFER_ISOLATED_CONFORMANCES = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AA9B91D62E900B9F008812A9 /* Release configuration for PBXNativeTarget "Phosphene" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Phosphene;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION = YES_ERROR;
+				CODE_SIGN_ENTITLEMENTS = Phosphene/Phosphene.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GCC_TREAT_INCOMPATIBLE_POINTER_TYPE_WARNINGS_AS_ERRORS = YES;
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				GCC_WARN_UNKNOWN_PRAGMAS = YES;
+				GCC_WARN_UNUSED_LABEL = YES;
+				GCC_WARN_UNUSED_PARAMETER = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.driftwall;
+				PRODUCT_NAME = DriftWall;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				REGISTER_APP_GROUPS = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_MEMORY_SAFETY = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AA9B928E2E9057E5008812A9 /* Debug configuration for PBXNativeTarget "Phosphene" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Phosphene;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION = YES_ERROR;
+				CODE_SIGN_ENTITLEMENTS = Phosphene/Phosphene.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_TREAT_INCOMPATIBLE_POINTER_TYPE_WARNINGS_AS_ERRORS = YES;
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				GCC_WARN_UNKNOWN_PRAGMAS = YES;
+				GCC_WARN_UNUSED_LABEL = YES;
+				GCC_WARN_UNUSED_PARAMETER = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.driftwall;
+				PRODUCT_NAME = DriftWall;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_MEMORY_SAFETY = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_UPCOMING_FEATURE_NONISOLATED_NONSENDING_BY_DEFAULT = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0B33648F2F4FCB4B00060732 /* Build configuration list for PBXNativeTarget "PhospheneExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0B33648C2F4FCB4B00060732 /* Debug configuration for PBXNativeTarget "PhospheneExtension" */,
+				0B33648D2F4FCB4B00060732 /* Release configuration for PBXNativeTarget "PhospheneExtension" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		7E5700000000000000000A04 /* Build configuration list for PBXNativeTarget "PhospheneTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7E5700000000000000000A08 /* Debug configuration for PBXNativeTarget "PhospheneTests" */,
+				7E5700000000000000000A09 /* Release configuration for PBXNativeTarget "PhospheneTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		AA9B91C42E900B9E008812A9 /* Build configuration list for PBXProject "Phosphene" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA9B91D22E900B9F008812A9 /* Debug configuration for PBXProject "Phosphene" */,
+				AA9B91D32E900B9F008812A9 /* Release configuration for PBXProject "Phosphene" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		AA9B91D42E900B9F008812A9 /* Build configuration list for PBXNativeTarget "Phosphene" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA9B91D62E900B9F008812A9 /* Release configuration for PBXNativeTarget "Phosphene" */,
+				AA9B928E2E9057E5008812A9 /* Debug configuration for PBXNativeTarget "Phosphene" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7A0000000000000000000001 /* XCRemoteSwiftPackageReference "Tiptoe" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/artginzburg/Tiptoe";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.2.0;
+			};
+			traits = (
+				GitHubSupport,
+			);
+		};
+		7B0000000000000000000001 /* XCRemoteSwiftPackageReference "propofol" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kageroumado/propofol.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.2.1;
+			};
+		};
+		7C0000000000000000000001 /* XCRemoteSwiftPackageReference "digoxin" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kageroumado/digoxin.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.3.0;
+			};
+		};
+		7D0000000000000000000001 /* XCRemoteSwiftPackageReference "zstd" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/facebook/zstd.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.5.7;
+			};
+		};
+		7E0000000000000000000001 /* XCRemoteSwiftPackageReference "SWCompression" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/tsolomko/SWCompression.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 4.9.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7A0000000000000000000002 /* TiptoeGitHub */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A0000000000000000000001 /* XCRemoteSwiftPackageReference "Tiptoe" */;
+			productName = TiptoeGitHub;
+		};
+		7B0000000000000000000002 /* Propofol */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B0000000000000000000001 /* XCRemoteSwiftPackageReference "propofol" */;
+			productName = Propofol;
+		};
+		7C0000000000000000000002 /* Digoxin */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7C0000000000000000000001 /* XCRemoteSwiftPackageReference "digoxin" */;
+			productName = Digoxin;
+		};
+		72120ABB95EC40999E12258D /* Digoxin */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7C0000000000000000000001 /* XCRemoteSwiftPackageReference "digoxin" */;
+			productName = Digoxin;
+		};
+		7D0000000000000000000002 /* libzstd */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7D0000000000000000000001 /* XCRemoteSwiftPackageReference "zstd" */;
+			productName = libzstd;
+		};
+		7D0000000000000000000004 /* libzstd */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7D0000000000000000000001 /* XCRemoteSwiftPackageReference "zstd" */;
+			productName = libzstd;
+		};
+		7E0000000000000000000002 /* SWCompression */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E0000000000000000000001 /* XCRemoteSwiftPackageReference "SWCompression" */;
+			productName = SWCompression;
+		};
+		7E0000000000000000000004 /* SWCompression */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7E0000000000000000000001 /* XCRemoteSwiftPackageReference "SWCompression" */;
+			productName = SWCompression;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = AA9B91C12E900B9E008812A9 /* Project object */;
+}

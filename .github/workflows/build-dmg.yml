@@ -1,0 +1,97 @@
+name: Build DMG
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-dmg:
+    name: Build DriftWall (macOS 26)
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          if ls -d /Applications/Xcode_26*.app >/dev/null 2>&1; then
+            XCODE_APP="$(ls -d /Applications/Xcode_26*.app | grep -iv beta | sort -V | tail -n 1 || ls -d /Applications/Xcode_26*.app | sort -V | tail -n 1)"
+            sudo xcode-select -s "$XCODE_APP"
+          fi
+          xcodebuild -version
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project DriftWall.xcodeproj \
+            -scheme DriftWall
+
+      - name: Run SteamCore unit tests
+        run: |
+          xcodebuild test \
+            -project DriftWall.xcodeproj \
+            -scheme DriftWall \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -only-testing:PhospheneTests/SteamCoreTests \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Build DriftWall (Release)
+        run: |
+          xcodebuild build \
+            -project DriftWall.xcodeproj \
+            -scheme DriftWall \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="-" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Verify ad-hoc signature and package DMG
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Build/Products/Release/DriftWall.app"
+          test -d "$APP_PATH"
+          codesign --verify --deep --strict "$APP_PATH"
+          chmod +x scripts/package-dmg.sh
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            DMG_NAME="DriftWall-${VERSION}.dmg"
+          else
+            DMG_NAME="DriftWall-dev.dmg"
+          fi
+          scripts/package-dmg.sh "$APP_PATH" "dist/${DMG_NAME}"
+          shasum -a 256 "dist/${DMG_NAME}" > "dist/${DMG_NAME}.sha256"
+          echo "DMG_PATH=dist/${DMG_NAME}" >> "$GITHUB_ENV"
+          echo "SHA_PATH=dist/${DMG_NAME}.sha256" >> "$GITHUB_ENV"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriftWall-macOS-DMG
+          path: |
+            ${{ env.DMG_PATH }}
+            ${{ env.SHA_PATH }}
+          retention-days: 30
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "${DMG_PATH}" \
+            "${SHA_PATH}" \
+            --title "DriftWall ${GITHUB_REF_NAME}" \
+            --generate-notes
