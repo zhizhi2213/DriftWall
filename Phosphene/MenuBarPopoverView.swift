@@ -21,7 +21,10 @@ struct MenuBarPopoverView: View {
         // spacing would allow before their glass starts pooling into one shape.
         GlassEffectContainer(spacing: 0) {
             VStack(spacing: Theme.Space.md) {
-                PopoverHeader("DriftWall")
+                HStack {
+                    Text("DriftWall").font(.heroTitle)
+                    Spacer()
+                }
 
                 if prefsService.selections.isEmpty {
                     emptyStateSection
@@ -57,7 +60,7 @@ struct MenuBarPopoverView: View {
                     videoURL: selection.videoURL,
                     displayID: selection.displayID,
                 )
-                .id(selection.id)
+                .id("\(selection.id):\(selection.videoID)")
             }
 
             if prefsService.selections.count > 1 {

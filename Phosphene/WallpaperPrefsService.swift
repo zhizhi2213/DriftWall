@@ -13,7 +13,7 @@ final class WallpaperPrefsService {
 
     struct WallpaperSelection: Identifiable, Equatable {
         let id: String // "{displayUUID}" or "{displayUUID}:{spaceUUID}"
-        let videoID: String
+        var videoID: String
         let displayUUID: String
         let displayName: String
         let displayID: UInt32
@@ -21,6 +21,7 @@ final class WallpaperPrefsService {
         let spaceName: String?
         var videoName: String?
         var videoURL: URL?
+        var storeChoiceID: String? = nil
     }
 
     // MARK: - Prefs (app → extension)
@@ -108,6 +109,7 @@ final class WallpaperPrefsService {
     private(set) var isActive = false
     private(set) var currentVideoID: String?
     private(set) var currentVideoName: String?
+    @ObservationIgnored private var contextVideoIDs: [UInt32: String] = [:]
 
     // MARK: - Private
 
@@ -319,6 +321,16 @@ final class WallpaperPrefsService {
             isActive = state.isActive
             currentVideoID = state.currentVideoID
             currentVideoName = state.currentVideoName
+            var byDisplay: [UInt32: String] = [:]
+            for ctx in state.contexts ?? [] {
+                if let videoID = ctx.videoID, !videoID.isEmpty, byDisplay[ctx.displayID] == nil {
+                    byDisplay[ctx.displayID] = videoID
+                }
+            }
+            contextVideoIDs = byDisplay
+            if !selections.isEmpty {
+                selections = resolvingMetadata(for: selections)
+            }
         } catch {
             Log.general.error("Failed to decode extension state file: \(error)")
         }
@@ -381,6 +393,7 @@ final class WallpaperPrefsService {
                 displayID: sel.displayID,
                 spaceUUID: sel.spaceUUID,
                 spaceName: sel.spaceName,
+                storeChoiceID: sel.videoID,
             )
         })
     }
@@ -395,9 +408,14 @@ final class WallpaperPrefsService {
         let entries = VideoDeploymentService.listEntries()
         let pairs = (try? AppearancePair.read(in: VideoDeploymentService.videosFolderURL)) ?? []
         return selections.map { selection in
-            let entry = entries.first { $0.id == selection.videoID }
+            let choiceID = selection.storeChoiceID ?? selection.videoID
+            let isShuffle = choiceID.hasPrefix("shuffle-")
+            let resolvedID = isShuffle ? (contextVideoIDs[selection.displayID] ?? currentVideoID ?? choiceID) : choiceID
+            let entry = entries.first { $0.id == resolvedID }
             var result = selection
-            result.videoName = pairs.first { $0.contains(selection.videoID) }?.name ?? entry?.name
+            result.videoID = resolvedID
+            result.videoName = pairs.first { $0.contains(resolvedID) }?.name ?? entry?.name
+                ?? (isShuffle ? currentVideoName : nil)
             result.videoURL = entry.map(VideoDeploymentService.videoURL(for:))
             return result
         }
