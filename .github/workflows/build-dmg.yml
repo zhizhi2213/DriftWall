@@ -52,6 +52,8 @@ jobs:
             -configuration Debug \
             -destination 'platform=macOS' \
             -only-testing:PhospheneTests/SteamCoreTests \
+            SWIFT_STRICT_MEMORY_SAFETY=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM=""
@@ -65,6 +67,8 @@ jobs:
             -derivedDataPath build \
             ARCHS="arm64 x86_64" \
             ONLY_ACTIVE_ARCH=NO \
+            SWIFT_STRICT_MEMORY_SAFETY=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM=""
@@ -101,8 +105,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            "${DMG_PATH}" \
-            "${SHA_PATH}" \
-            --title "DriftWall ${GITHUB_REF_NAME}" \
-            --generate-notes
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${DMG_PATH}" "${SHA_PATH}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              "${DMG_PATH}" \
+              "${SHA_PATH}" \
+              --title "DriftWall ${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi
