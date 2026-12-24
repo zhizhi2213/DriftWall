@@ -82,11 +82,37 @@ nonisolated struct WEFileSystem {
     let folder: URL
     let assets: URL?
 
-    init(folder: URL, assets: URL?) throws {
-        let packageURL = folder.appendingPathComponent("scene.pkg")
-        package = FileManager.default.fileExists(atPath: packageURL.path) ? try WEPackage(url: packageURL) : nil
+    init(folder: URL, assets: URL?, sceneFile: String? = nil) throws {
+        package = try Self.packageURL(in: folder, sceneFile: sceneFile).map(WEPackage.init(url:))
         self.folder = folder
         self.assets = assets
+    }
+
+    /// Locate a wallpaper's `.pkg` archive: prefer `<sceneFile stem>.pkg` (e.g. `gifscene.pkg`
+    /// for `gifscene.json`), then `scene.pkg`, then any `.pkg` directly inside `folder`.
+    static func packageURL(in folder: URL, sceneFile: String? = nil) -> URL? {
+        let fm = FileManager.default
+        if let sceneFile, !sceneFile.isEmpty {
+            let normalized = normalize(sceneFile)
+            let stem = (normalized as NSString).deletingPathExtension
+            if !stem.isEmpty {
+                let matched = folder.appendingPathComponent("\(stem).pkg")
+                if PathSafety.contained(matched, in: folder), fm.fileExists(atPath: matched.path) {
+                    return matched
+                }
+            }
+        }
+        let standard = folder.appendingPathComponent("scene.pkg")
+        if fm.fileExists(atPath: standard.path) {
+            return standard
+        }
+        let entries = (try? fm.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles],
+        )) ?? []
+        return entries
+            .filter { $0.pathExtension.lowercased() == "pkg" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .first
     }
 
     /// Forward slashes, no leading `./` or `/`: the form package tables use.

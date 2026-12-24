@@ -260,32 +260,57 @@ enum GridSelection {
 }
 
 /// Keep the warning and the deletion bound to the same selection even if the library refreshes.
-struct LibraryDeletion {
-    let entries: [VideoDeploymentService.EntryInfo]
-    let pairs: [String: VideoPairSelection]
+enum LibraryDeletion {
+    case videos(entries: [VideoDeploymentService.EntryInfo], pairs: [String: VideoPairSelection])
+    case downloads([WorkshopItem])
 
     var isSinglePair: Bool {
-        entries.count == 1 && !pairs.isEmpty
+        if case let .videos(entries, pairs) = self {
+            return entries.count == 1 && !pairs.isEmpty
+        }
+        return false
     }
 
     var title: String {
-        if entries.count == 1, let entry = entries.first {
-            return isSinglePair ? String(localized: "Delete the pair “\(entry.name)”?") : String(localized: "Delete “\(entry.name)”?")
+        switch self {
+        case let .videos(entries, pairs):
+            if entries.count == 1, let entry = entries.first {
+                return isSinglePair ? String(localized: "Delete the pair “\(entry.name)”?") : String(localized: "Delete “\(entry.name)”?")
+            }
+            return pairs.isEmpty ? String(localized: "Delete \(entries.count) Videos?") : String(localized: "Delete \(entries.count) Library Items?")
+        case let .downloads(items):
+            if items.count == 1, let item = items.first {
+                return String(localized: "Delete “\(item.title)” Download?")
+            }
+            return String(localized: "Delete \(items.count) Downloaded Wallpapers?")
         }
-        return pairs.isEmpty ? String(localized: "Delete \(entries.count) Videos?") : String(localized: "Delete \(entries.count) Library Items?")
     }
 
     var message: String {
-        guard !pairs.isEmpty else { return String(localized: "The \(entries.count) videos leave your library and System Settings.") }
-        let warning = isSinglePair
-            ? String(localized: "This removes the pair from your library and System Settings and permanently deletes both library copies.")
-            : String(localized: "The selected items will be removed from your library and System Settings. Both library copies of each pair below will be permanently deleted.")
-        let names = entries.compactMap { entry -> String? in
-            guard let selection = pairs[entry.id], let pair = selection.saved else { return nil }
-            let light = selection.entry(light: true, swapped: pair.swapped)?.name ?? (pair.swapped ? pair.validation.alternate : pair.validation.original).basename
-            let dark = selection.entry(light: false, swapped: pair.swapped)?.name ?? (pair.swapped ? pair.validation.original : pair.validation.alternate).basename
-            return String(localized: "Light — \(light)\nDark — \(dark)")
+        switch self {
+        case let .videos(entries, pairs):
+            guard !pairs.isEmpty else { return String(localized: "The \(entries.count) videos leave your library and System Settings.") }
+            let warning = isSinglePair
+                ? String(localized: "This removes the pair from your library and System Settings and permanently deletes both library copies.")
+                : String(localized: "The selected items will be removed from your library and System Settings. Both library copies of each pair below will be permanently deleted.")
+            let names = entries.compactMap { entry -> String? in
+                guard let selection = pairs[entry.id], let pair = selection.saved else { return nil }
+                let light = selection.entry(light: true, swapped: pair.swapped)?.name ?? (pair.swapped ? pair.validation.alternate : pair.validation.original).basename
+                let dark = selection.entry(light: false, swapped: pair.swapped)?.name ?? (pair.swapped ? pair.validation.original : pair.validation.alternate).basename
+                return String(localized: "Light — \(light)\nDark — \(dark)")
+            }
+            return ([warning] + names).joined(separator: "\n\n")
+        case let .downloads(items):
+            let builtInRoot = WorkshopDiscovery.builtInContentFolderURL
+            let allBuiltIn = items.allSatisfy { PathSafety.contained($0.folder, in: builtInRoot) }
+            let noneBuiltIn = items.allSatisfy { !PathSafety.contained($0.folder, in: builtInRoot) }
+            if allBuiltIn {
+                return String(localized: "This permanently deletes the downloaded wallpaper files. Videos already in your library are kept.")
+            }
+            if noneBuiltIn {
+                return String(localized: "This moves the downloaded wallpaper folders to the Trash. Videos already in your library are kept.")
+            }
+            return String(localized: "This deletes the downloaded wallpaper files (external folders are moved to the Trash). Videos already in your library are kept.")
         }
-        return ([warning] + names).joined(separator: "\n\n")
     }
 }

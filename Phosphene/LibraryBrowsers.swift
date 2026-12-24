@@ -416,6 +416,7 @@ struct WorkshopBrowser: View {
             store.toggleQuickLook()
             return .handled
         }
+        .onDeleteCommand { store.requestDelete() }
         .revealsSelection(rows.first { workshop.staged.contains($0.id) }?.id, in: store.section)
     }
 }
@@ -817,6 +818,7 @@ struct LibraryItemMenu: View {
             let downloaded = workshop.item(id) != nil
             if downloaded {
                 Button("Show in All Wallpapers") { store.reveal(downloadID: id) }
+                Button("Delete Download…", role: .destructive) { store.requestDelete([id]) }
             } else {
                 Button("Get") { catalog.get(id) }
             }
@@ -871,5 +873,9 @@ struct LibraryItemMenu: View {
             Button("Open Workshop Page") { workshop.openWorkshopPage(of: item) }
         }
         Button("Show in Finder") { store.showInFinder(ids) }
+        Divider()
+        Button(ids.count == 1 ? "Delete…" : "Delete \(ids.count) Wallpapers…", role: .destructive) {
+            store.requestDelete(ids)
+        }
     }
 }

@@ -665,6 +665,9 @@ struct DownloadInspector: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     action(status)
+                    Button("Delete Download…", role: .destructive) {
+                        store.requestDelete([item.id])
+                    }
                 }
                 if let note {
                     Text(verbatim: note)
@@ -895,6 +898,9 @@ private struct CatalogInspector: View {
                 } else {
                     Button("Show in All Wallpapers") { store.reveal(downloadID: item.id) }
                         .buttonStyle(.borderedProminent)
+                }
+                Button("Delete Download…", role: .destructive) {
+                    store.requestDelete([item.id])
                 }
             }
         case let .downloading(progress, done, total):

@@ -1542,6 +1542,16 @@
         }
       }
     },
+    "Delete %lld Downloaded Wallpapers?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 %lld 个已下载的壁纸？"
+          }
+        }
+      }
+    },
     "Delete %lld Library Items?": {
       "localizations": {
         "zh-Hans": {
@@ -1572,12 +1582,42 @@
         }
       }
     },
+    "Delete %lld Wallpapers…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 %lld 个壁纸…"
+          }
+        }
+      }
+    },
     "Delete Collection…": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "needs_review",
             "value": "删除精选集…"
+          }
+        }
+      }
+    },
+    "Delete Download": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除下载"
+          }
+        }
+      }
+    },
+    "Delete Download…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除下载…"
           }
         }
       }
@@ -1628,6 +1668,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除配对“%@”？"
+          }
+        }
+      }
+    },
+    "Delete the selected downloaded wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除所选的已下载壁纸"
+          }
+        }
+      }
+    },
+    "Delete “%@” Download?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除已下载的“%@”？"
           }
         }
       }
@@ -4658,6 +4718,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "这台 Mac 的显示器（%1$lld × %2$lld）"
+          }
+        }
+      }
+    },
+    "This deletes the downloaded wallpaper files (external folders are moved to the Trash). Videos already in your library are kept.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将删除已下载的壁纸文件（外部文件夹将移至废纸篓），不影响已加入资料库的视频。"
+          }
+        }
+      }
+    },
+    "This moves the downloaded wallpaper folders to the Trash. Videos already in your library are kept.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将把已下载的壁纸文件夹移至废纸篓，不影响已加入资料库的视频。"
+          }
+        }
+      }
+    },
+    "This permanently deletes the downloaded wallpaper files. Videos already in your library are kept.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这将永久删除已下载的壁纸文件，不影响已加入资料库的视频。"
           }
         }
       }

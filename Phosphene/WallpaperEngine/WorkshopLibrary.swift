@@ -109,7 +109,8 @@ final class WorkshopLibrary {
             self.items = items
             self.assessments = assessments
             records = VideoDeploymentService.workshopRecords()
-            staged = staged.filter { stagedID in assessments[stagedID]?.isRenderable ?? false }
+            let existingIDs = Set(items.map(\.id))
+            staged = staged.filter { existingIDs.contains($0) }
             hasScanned = true
             watch(sources)
             if let item = items.first(where: { $0.id == id }),
@@ -180,7 +181,8 @@ final class WorkshopLibrary {
             self.items = items
             self.assessments = assessments
             records = VideoDeploymentService.workshopRecords()
-            staged = staged.filter { id in assessments[id]?.isRenderable ?? false }
+            let existingIDs = Set(items.map(\.id))
+            staged = staged.filter { existingIDs.contains($0) }
             isScanning = false
             hasScanned = true
             watch(sources)
@@ -277,6 +279,19 @@ final class WorkshopLibrary {
         manualFolders.removeAll { WorkshopDiscovery.manualSource($0).id == source.id }
         UserDefaults.standard.set(manualFolders.map(\.path), forKey: Keys.folders)
         refresh()
+    }
+
+    /// Delete one downloaded wallpaper's folder from disk without touching library videos.
+    func deleteDownload(_ item: WorkshopItem) throws {
+        queue.removeAll { $0 == item.id }
+        if current == item.id {
+            currentBake?.cancel()
+        }
+        try WorkshopDiscovery.removeDownload(item)
+        items.removeAll { $0.id == item.id }
+        assessments.removeValue(forKey: item.id)
+        staged.remove(item.id)
+        failures.removeValue(forKey: item.id)
     }
 
     // MARK: - Making videos

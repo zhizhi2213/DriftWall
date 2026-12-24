@@ -291,7 +291,7 @@ nonisolated enum WorkshopDiscovery {
         if kind == .unknown {
             if ["mp4", "webm", "mov", "m4v"].contains(fileExtension) {
                 kind = .video
-            } else if FileManager.default.fileExists(atPath: folder.appendingPathComponent("scene.pkg").path) {
+            } else if WEFileSystem.packageURL(in: folder, sceneFile: project.file) != nil {
                 kind = .scene
             }
         }
@@ -353,7 +353,7 @@ nonisolated enum WorkshopDiscovery {
             guard GL.shared != nil else { return .unsupported(String(localized: "Scenes need OpenGL.")) }
             do {
                 let project = WEProject(folder: item.folder)
-                let files = try WEFileSystem(folder: item.folder, assets: assets)
+                let files = try WEFileSystem(folder: item.folder, assets: assets, sceneFile: project.file)
                 let scene = try WEScene(files: files, sceneFile: project.file, properties: project.propertyValues)
                 if let blocker = scene.blockers.first {
                     return .unsupported(String(localized: "Uses \(blocker), which Phosphene can’t draw yet."))
@@ -383,6 +383,41 @@ nonisolated enum WorkshopDiscovery {
     }
 
     // MARK: - Files
+
+    /// Remove one downloaded wallpaper folder from disk.
+    /// Built-in DriftWall downloads are deleted immediately to reclaim space;
+    /// items inside external Steam or manually added folders are moved to the Trash.
+    static func removeDownload(
+        _ item: WorkshopItem,
+        builtInRoot: URL = builtInContentFolderURL,
+    ) throws {
+        let folder = item.folder.standardizedFileURL
+        guard folder.isFileURL, folder.path != "/" else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        if !item.sourceID.isEmpty {
+            let sourceRoot = URL(fileURLWithPath: item.sourceID)
+            guard PathSafety.contained(folder, in: sourceRoot) else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+        }
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: folder.path) else { return }
+        guard fileManager.fileExists(atPath: folder.appendingPathComponent("project.json").path) else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
+        let isBuiltIn = PathSafety.contained(folder, in: builtInRoot)
+            && folder.resolvingSymlinksInPath() != builtInRoot.standardizedFileURL.resolvingSymlinksInPath()
+        do {
+            if isBuiltIn {
+                try fileManager.removeItem(at: folder)
+            } else {
+                try unsafe fileManager.trashItem(at: folder, resultingItemURL: nil)
+            }
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Already removed on disk.
+        }
+    }
 
     private static func isDirectory(_ url: URL) -> Bool {
         (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true

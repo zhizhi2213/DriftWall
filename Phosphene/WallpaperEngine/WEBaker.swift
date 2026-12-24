@@ -68,7 +68,7 @@ nonisolated enum WEBaker {
         defer { withExtendedLifetime(context) {} }
 
         let project = WEProject(folder: folder)
-        let files = try WEFileSystem(folder: folder, assets: assets)
+        let files = try WEFileSystem(folder: folder, assets: assets, sceneFile: project.file)
         let scene = try WEScene(files: files, sceneFile: project.file, properties: project.propertyValues)
         if let blocker = scene.blockers.first {
             throw WEError.unsupported(blocker)

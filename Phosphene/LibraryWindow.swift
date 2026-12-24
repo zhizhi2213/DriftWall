@@ -370,6 +370,13 @@ private struct LibraryToolbar: ToolbarContent {
                         .buttonStyle(.glassProminent)
                 }
             }
+            ToolbarItem {
+                Button("Delete Download", systemImage: "trash", role: .destructive) {
+                    store.requestDelete()
+                }
+                .disabled(!store.canDeleteSelection)
+                .help("Delete the selected downloaded wallpapers")
+            }
         } else if content == .videos {
             ToolbarItem {
                 Button("Add Video", systemImage: "plus") {
@@ -668,7 +675,7 @@ struct LibraryCommands: Commands {
                 .disabled(!(store?.hasLocalSelection ?? false))
             Button("Delete…") { store?.requestDelete() }
                 .keyboardShortcut(.delete)
-                .disabled(store?.videoSelection.isEmpty ?? true)
+                .disabled(!(store?.canDeleteSelection ?? false))
         }
         CommandGroup(before: .sidebar) {
             if let store {

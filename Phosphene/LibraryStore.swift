@@ -248,6 +248,16 @@ final class LibraryStore {
         (viewMode == .icons && section.content != .transfers) || section.content == .catalog
     }
 
+    /// Whether the current selection can be deleted.
+    var canDeleteSelection: Bool {
+        switch section.content {
+        case .videos: !videoSelection.isEmpty
+        case .downloads: !selectedDownloads.isEmpty
+        case .catalog: catalog.selectedItem.map { workshop.item($0.id) != nil } ?? false
+        case .transfers: false
+        }
+    }
+
     /// Whether the selection is files on this Mac, which Quick Look and Finder can show.
     var hasLocalSelection: Bool {
         section.content != .catalog && section.content != .transfers && hasSelection
@@ -549,33 +559,59 @@ final class LibraryStore {
         }
     }
 
-    /// Ask to delete `ids`, or the selected videos.
+    /// Ask to delete `ids`, or the current selection (library videos or downloaded wallpapers).
     func requestDelete(_ ids: Set<String>? = nil) {
-        guard section.content == .videos else { return }
-        let ids = ids ?? videoSelection
-        let selected = entries.filter { ids.contains($0.id) }
-        guard !selected.isEmpty else { return }
-        pendingDelete = LibraryDeletion(entries: selected, pairs: pairs.filter { ids.contains($0.key) })
+        switch section.content {
+        case .videos:
+            let ids = ids ?? videoSelection
+            let selected = entries.filter { ids.contains($0.id) }
+            guard !selected.isEmpty else { return }
+            pendingDelete = .videos(entries: selected, pairs: pairs.filter { ids.contains($0.key) })
+        case .downloads:
+            let ids = ids ?? workshop.staged
+            let selected = workshop.items.filter { ids.contains($0.id) }
+            guard !selected.isEmpty else { return }
+            pendingDelete = .downloads(selected)
+        case .catalog:
+            let ids = ids ?? catalog.selection
+            let selected = workshop.items.filter { ids.contains($0.id) }
+            guard !selected.isEmpty else { return }
+            pendingDelete = .downloads(selected)
+        case .transfers:
+            return
+        }
     }
 
     func confirmDelete() {
         guard let deletion = pendingDelete else { return }
         pendingDelete = nil
         var failures: [String] = []
-        for entry in deletion.entries {
-            do {
-                if let record = deletion.pairs[entry.id]?.saved {
-                    try VideoDeploymentService.removePair(record)
-                } else {
-                    try VideoDeploymentService.removeVideo(entryID: entry.id)
+        switch deletion {
+        case let .videos(entries, pairs):
+            for entry in entries {
+                do {
+                    if let record = pairs[entry.id]?.saved {
+                        try VideoDeploymentService.removePair(record)
+                    } else {
+                        try VideoDeploymentService.removeVideo(entryID: entry.id)
+                    }
+                    videoSelection.remove(entry.id)
+                } catch {
+                    failures.append("\(entry.name) — \(error.localizedDescription)")
                 }
-                videoSelection.remove(entry.id)
-            } catch {
-                failures.append("\(entry.name) — \(error.localizedDescription)")
             }
+            reload()
+            workshop.refresh()
+        case let .downloads(items):
+            for item in items {
+                do {
+                    try workshop.deleteDownload(item)
+                } catch {
+                    failures.append("\(item.title) — \(error.localizedDescription)")
+                }
+            }
+            workshop.refresh()
         }
-        reload()
-        workshop.refresh()
         if !failures.isEmpty {
             libraryError = failures.joined(separator: "\n")
         }

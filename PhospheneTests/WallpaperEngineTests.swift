@@ -428,4 +428,93 @@ struct WallpaperEngineTests {
         #expect(settings.fps == 1)
         #expect(settings.loopLength == nil)
     }
+
+    @Test
+    func `removing built-in download deletes only its folder and preserves sibling files`() throws {
+        let root = try shaderFolder([
+            "content/431960/1001/project.json": #"{"title":"Alpha","type":"video","file":"a.mp4"}"#,
+            "content/431960/1001/a.mp4": "video-bytes",
+            "content/431960/1002/project.json": #"{"title":"Beta","type":"video","file":"b.mp4"}"#,
+            "library/vid-1/video.mp4": "library-copy",
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let contentRoot = root.appendingPathComponent("content/431960", isDirectory: true)
+        let source = WorkshopSource(kind: .driftwall, label: "DriftWall", contentFolder: contentRoot, assets: nil)
+        let items = WorkshopDiscovery.items(in: source)
+        let alpha = try #require(items.first { $0.id == "1001" })
+
+        try WorkshopDiscovery.removeDownload(alpha, builtInRoot: contentRoot)
+
+        #expect(!FileManager.default.fileExists(atPath: alpha.folder.path))
+        #expect(FileManager.default.fileExists(atPath: contentRoot.appendingPathComponent("1002/project.json").path))
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("library/vid-1/video.mp4").path))
+    }
+
+    @Test
+    func `removing download rejects folders outside source or without project metadata`() throws {
+        let root = try shaderFolder([
+            "content/431960/not-a-wallpaper/readme.txt": "keep",
+            "outside/project.json": "{}",
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let contentRoot = root.appendingPathComponent("content/431960", isDirectory: true)
+        let noMetadata = WorkshopItem(
+            id: "not-a-wallpaper",
+            folder: contentRoot.appendingPathComponent("not-a-wallpaper", isDirectory: true),
+            title: "Bad", kind: .unknown, file: "", mainFile: nil, preview: nil,
+            contentRating: nil, modified: .now, sizeOnDisk: 0, sourceID: contentRoot.path, assets: nil,
+        )
+        let escaped = WorkshopItem(
+            id: "outside",
+            folder: root.appendingPathComponent("outside", isDirectory: true),
+            title: "Escaped", kind: .scene, file: "", mainFile: nil, preview: nil,
+            contentRating: nil, modified: .now, sizeOnDisk: 0, sourceID: contentRoot.path, assets: nil,
+        )
+
+        #expect(throws: CocoaError.self) {
+            try WorkshopDiscovery.removeDownload(noMetadata, builtInRoot: contentRoot)
+        }
+        #expect(throws: CocoaError.self) {
+            try WorkshopDiscovery.removeDownload(escaped, builtInRoot: contentRoot)
+        }
+        #expect(FileManager.default.fileExists(atPath: noMetadata.folder.path))
+        #expect(FileManager.default.fileExists(atPath: escaped.folder.path))
+    }
+
+    @Test
+    func `file system opens gifscene package matching project file`() throws {
+        let root = try shaderFolder([
+            "gifwall/project.json": #"{"title":"River","type":"scene","file":"gifscene.json"}"#,
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("gifwall", isDirectory: true)
+
+        // Build a minimal PKGV0025 archive named gifscene.pkg containing gifscene.json.
+        let sceneJSON = Data(#"{"general":{"orthogonalprojection":{"width":320,"height":200}},"objects":[]}"#.utf8)
+        let entryName = Data("gifscene.json".utf8)
+        let magic = Data("PKGV0025".utf8)
+        var pkg = Data()
+        func appendUInt32(_ value: UInt32) {
+            pkg.append(contentsOf: [
+                UInt8(value & 0xFF),
+                UInt8((value >> 8) & 0xFF),
+                UInt8((value >> 16) & 0xFF),
+                UInt8((value >> 24) & 0xFF),
+            ])
+        }
+        appendUInt32(UInt32(magic.count))
+        pkg.append(magic)
+        appendUInt32(1)
+        appendUInt32(UInt32(entryName.count))
+        pkg.append(entryName)
+        appendUInt32(0)
+        appendUInt32(UInt32(sceneJSON.count))
+        pkg.append(sceneJSON)
+        try pkg.write(to: folder.appendingPathComponent("gifscene.pkg"))
+
+        let project = WEProject(folder: folder)
+        let files = try WEFileSystem(folder: folder, assets: nil, sceneFile: project.file)
+        let scene = try WEScene(files: files, sceneFile: project.file, properties: project.propertyValues)
+        #expect(scene.size == SIMD2(320, 200))
+    }
 }
