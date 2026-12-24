@@ -6,14 +6,23 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS 26 runner label"
+        required: false
+        default: "macos-26-intel"
+        type: choice
+        options:
+          - macos-26-intel
+          - macos-26
 
 permissions:
   contents: write
 
 jobs:
   build-dmg:
-    name: Build DriftWall (macOS 26)
-    runs-on: macos-26
+    name: Build DriftWall (macOS 26 Universal)
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 45
 
     steps:
@@ -47,13 +56,15 @@ jobs:
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM=""
 
-      - name: Build DriftWall (Release)
+      - name: Build DriftWall (Release Universal)
         run: |
           xcodebuild build \
             -project DriftWall.xcodeproj \
             -scheme DriftWall \
             -configuration Release \
             -derivedDataPath build \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM=""
