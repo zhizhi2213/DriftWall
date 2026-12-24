@@ -458,50 +458,82 @@ final class WallpaperXPCHandler: NSObject, WallpaperExtensionXPCProtocol {
             traceLog("  Setting up VideoRenderer with: \(videoURL.lastPathComponent) (coldStart=\(coldStart))")
             let boxedRoot = SendableBox(value: rootLayer)
             let boxedReply = SendableBox(value: replyObj)
+            let boxedStill = SendableBox(value: acquisition.cachedStill)
             let canHandoff = !coldStart && acquisition.hasWallpaperID
-            let cachedStill = acquisition.cachedStill
             let seedSource = acquisition.seedSource
             Task.detached(name: "Create renderer \(key)") {
-                let renderer: VideoRenderer
-                do {
-                    renderer = try await VideoRenderer.create(rootLayer: boxedRoot.value, videoURL: videoURL, stillImage: cachedStill, seedSource: seedSource)
-                } catch {
-                    extensionLog("  [Renderer] Failed to create: \(error)")
-                    SurfaceRegistry.shared.clearRendererPending(for: key, contextID: contextId)
-                    reply(boxedReply.value, nil) // unblock the acquire regardless
-                    return
-                }
-                await renderer.setVariantSelector(selector)
-                guard await SurfaceRegistry.shared.installRenderer(renderer, videoID: choiceConfiguration, for: key, contextID: contextId) else {
-                    renderer.stop()
-                    reply(nil, CocoaError(.userCancelled))
-                    return
-                }
-                // Cold start: the IOSurface still is seeded and flushed, so the agent can
-                // host our context without a black gap while the video comes up over it.
-                let repliedWithStill = coldStart && renderer.seededStill && seedSource == FileIdentity(of: videoURL)
-                if repliedWithStill {
-                    reply(boxedReply.value, nil)
-                    traceLog("  [acquire] cold start → replied after still seeded for \(videoURL.lastPathComponent)")
-                }
-                await PlaybackStore.shared.follow(renderer, surface: key)
-                var handoff: VideoRenderer.StartHandoff?
-                if canHandoff, let pair = selector.pair, let choiceConfiguration {
-                    handoff = Self.appearanceHandoff(to: key, choice: choiceConfiguration, pair: pair, renderer: renderer)
-                }
-                let predecessor = PlaybackReducer.selectionPredecessor(of: key, in: PlaybackStore.snapshot)
-                    .flatMap { SurfaceRegistry.shared.surface(for: $0)?.renderer }
-                await renderer.start(handoff: handoff, replacing: predecessor)
-                // Switch: reply once the first frame is composited.
-                if !repliedWithStill {
-                    reply(boxedReply.value, nil)
-                }
+                await Self.runRendererSetup(
+                    boxedRoot: boxedRoot,
+                    boxedReply: boxedReply,
+                    boxedStill: boxedStill,
+                    seedSource: seedSource,
+                    key: key,
+                    choiceConfiguration: choiceConfiguration,
+                    contextId: contextId,
+                    videoURL: videoURL,
+                    selector: selector,
+                    coldStart: coldStart,
+                    canHandoff: canHandoff,
+                    reply: reply,
+                )
             }
         } else {
             traceLog("  [acquire] renderer create already in flight for \(key) — skipping duplicate (create path)")
             reply(replyObj, nil)
         }
         refreshBMPSnapshot(for: key)
+    }
+
+    private static func runRendererSetup(
+        boxedRoot: SendableBox<CALayer>,
+        boxedReply: SendableBox<AnyObject>,
+        boxedStill: SendableBox<CGImage?>,
+        seedSource: FileIdentity?,
+        key: SurfaceKey,
+        choiceConfiguration: String?,
+        contextId: UInt32,
+        videoURL: URL,
+        selector: VideoSourceSelection,
+        coldStart: Bool,
+        canHandoff: Bool,
+        reply: @escaping AcquireReply,
+    ) async {
+        let renderer: VideoRenderer
+        do {
+            renderer = try await VideoRenderer.create(
+                rootLayer: boxedRoot.value, videoURL: videoURL, stillImage: boxedStill.value, seedSource: seedSource,
+            )
+        } catch {
+            extensionLog("  [Renderer] Failed to create: \(error)")
+            SurfaceRegistry.shared.clearRendererPending(for: key, contextID: contextId)
+            reply(boxedReply.value, nil) // unblock the acquire regardless
+            return
+        }
+        await renderer.setVariantSelector(selector)
+        guard await SurfaceRegistry.shared.installRenderer(renderer, videoID: choiceConfiguration, for: key, contextID: contextId) else {
+            renderer.stop()
+            reply(nil, CocoaError(.userCancelled))
+            return
+        }
+        // Cold start: the IOSurface still is seeded and flushed, so the agent can
+        // host our context without a black gap while the video comes up over it.
+        let repliedWithStill = coldStart && renderer.seededStill && seedSource == FileIdentity(of: videoURL)
+        if repliedWithStill {
+            reply(boxedReply.value, nil)
+            traceLog("  [acquire] cold start → replied after still seeded for \(videoURL.lastPathComponent)")
+        }
+        await PlaybackStore.shared.follow(renderer, surface: key)
+        var handoff: VideoRenderer.StartHandoff?
+        if canHandoff, let pair = selector.pair, let choiceConfiguration {
+            handoff = Self.appearanceHandoff(to: key, choice: choiceConfiguration, pair: pair, renderer: renderer)
+        }
+        let predecessor = PlaybackReducer.selectionPredecessor(of: key, in: PlaybackStore.snapshot)
+            .flatMap { SurfaceRegistry.shared.surface(for: $0)?.renderer }
+        await renderer.start(handoff: handoff, replacing: predecessor)
+        // Switch: reply once the first frame is composited.
+        if !repliedWithStill {
+            reply(boxedReply.value, nil)
+        }
     }
 
     private static func appearanceHandoff(
