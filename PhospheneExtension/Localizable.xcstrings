@@ -191,22 +191,22 @@
         }
       }
     },
-    "Phosphene — %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "Phosphene — %@"
-          }
-        }
-      }
-    },
-    "Phosphene — Video Wallpapers": {
+    "DriftWall — %@": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phosphene — 视频墙纸"
+            "value": "DriftWall — %@"
+          }
+        }
+      }
+    },
+    "DriftWall — Video Wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DriftWall — 视频壁纸"
           }
         }
       }

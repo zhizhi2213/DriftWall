@@ -63,7 +63,7 @@ func buildSettingsViewModelsXPC() async -> AnyObject? {
     let group = SettingsGroup(
         id: groupID,
         items: items,
-        localizedName: String(localized: "Phosphene — Video Wallpapers"),
+        localizedName: String(localized: "DriftWall — Video Wallpapers"),
         disposability: .none,
         sortOrder: -100,
         sortID: GroupSortID(id: "com.apple.wallpaper.aerials"),
@@ -127,7 +127,7 @@ private func makeCollectionGroups(
         return SettingsGroup(
             id: GroupID(id: "collection-\(collection.id)"),
             items: items,
-            localizedName: String(localized: "Phosphene — \(collection.name)"),
+            localizedName: String(localized: "DriftWall — \(collection.name)"),
             disposability: .none,
             sortOrder: -99 + index,
             sortID: GroupSortID(id: "com.apple.wallpaper.aerials"),

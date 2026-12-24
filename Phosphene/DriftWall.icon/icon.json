@@ -1,0 +1,196 @@
+{
+  "color-space-for-untagged-svg-colors" : "display-p3",
+  "fill" : {
+    "linear-gradient" : [
+      "display-p3:0.04800,0.08000,0.22000,1.00000",
+      "display-p3:0.12000,0.08800,0.33000,1.00000"
+    ],
+    "orientation" : {
+      "start" : {
+        "x" : 0.15,
+        "y" : 0.0
+      },
+      "stop" : {
+        "x" : 0.85,
+        "y" : 1.0
+      }
+    }
+  },
+  "groups" : [
+    {
+      "blur-material" : null,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:1.00000,1.00000,1.00000,1.00000",
+              "display-p3:0.84000,0.97000,1.00000,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.5,
+                "y" : 0.0
+              },
+              "stop" : {
+                "x" : 0.5,
+                "y" : 1.0
+              }
+            }
+          },
+          "image-name" : "04_starlight.svg",
+          "name" : "04_starlight",
+          "position" : {
+            "scale" : 1.0,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.45
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.12
+      }
+    },
+    {
+      "blend-mode" : "normal",
+      "blur-material" : null,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.07000,0.85000,0.98000,1.00000",
+              "display-p3:0.20000,0.98000,0.77000,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.1,
+                "y" : 0.65
+              },
+              "stop" : {
+                "x" : 0.9,
+                "y" : 0.3
+              }
+            }
+          },
+          "image-name" : "02_cyan_ribbon.svg",
+          "name" : "02_cyan_ribbon",
+          "position" : {
+            "scale" : 1.0,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.55
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.42
+      }
+    },
+    {
+      "blend-mode" : "normal",
+      "blur-material" : null,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.60000,0.93000,1.00000,1.00000",
+              "display-p3:0.44000,0.62000,1.00000,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.15,
+                "y" : 0.2
+              },
+              "stop" : {
+                "x" : 0.85,
+                "y" : 0.8
+              }
+            }
+          },
+          "image-name" : "03_aurora_crest.svg",
+          "name" : "03_aurora_crest",
+          "position" : {
+            "scale" : 1.0,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.38
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.56
+      }
+    },
+    {
+      "blend-mode" : "normal",
+      "blur-material" : null,
+      "layers" : [
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.46000,0.29000,0.99000,1.00000",
+              "display-p3:0.79000,0.34000,0.96000,1.00000"
+            ],
+            "orientation" : {
+              "start" : {
+                "x" : 0.1,
+                "y" : 0.8
+              },
+              "stop" : {
+                "x" : 0.9,
+                "y" : 0.2
+              }
+            }
+          },
+          "image-name" : "01_violet_wave.svg",
+          "name" : "01_violet_wave",
+          "position" : {
+            "scale" : 1.0,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting" : "individual",
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.45
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.48
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}
