@@ -269,6 +269,11 @@ struct VideoInspector: View {
                     softwareDecodeNotice(codec.label)
                 }
                 InfoRows(rows: facts)
+                if playbackFPSOptions.count > 1 {
+                    InspectorSection(title: "Playback") {
+                        playbackFrameRatePicker
+                    }
+                }
                 if let editablePair = store.pairAction(for: [entry.id]) {
                     InspectorSection(title: "Paired Wallpaper Actions") {
                         VideoPairActionButtons(pair: editablePair, store: store)
@@ -368,6 +373,48 @@ struct VideoInspector: View {
         let added = entry.dateAdded.formatted(date: .abbreviated, time: .omitted)
         rows.append(InfoRow(label: String(localized: "Added"), value: added))
         return rows
+    }
+
+    // MARK: Playback frame rate
+
+    private var sourceFPS: Int {
+        Int(entry.fps.rounded())
+    }
+
+    /// Available cap options (`0` represents uncapped original frame rate).
+    private var playbackFPSOptions: [Int] {
+        guard sourceFPS > 15 else { return [] }
+        return [15, 30, 60].filter { $0 < sourceFPS } + [0]
+    }
+
+    private var selectedPlaybackFPS: Int {
+        let raw = entry.playbackFPS ?? (sourceFPS > VideoDeploymentService.EntryInfo.defaultMaxPlaybackFPS
+            ? VideoDeploymentService.EntryInfo.defaultMaxPlaybackFPS : 0)
+        guard raw > 0, raw < sourceFPS, playbackFPSOptions.contains(raw) else { return 0 }
+        return raw
+    }
+
+    private var playbackFrameRatePicker: some View {
+        Picker("Playback Frame Rate", selection: Binding(
+            get: { selectedPlaybackFPS },
+            set: { store.setPlaybackFPS(entryID: entry.id, to: $0) },
+        )) {
+            ForEach(playbackFPSOptions, id: \.self) { option in
+                Text(playbackFPSLabel(for: option)).tag(option)
+            }
+        }
+        .labelsHidden()
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func playbackFPSLabel(for option: Int) -> String {
+        if option == 0 {
+            return String(localized: "\(sourceFPS) fps (Original)")
+        }
+        if option == VideoDeploymentService.EntryInfo.defaultMaxPlaybackFPS {
+            return String(localized: "\(option) fps (Default)")
+        }
+        return String(localized: "\(option) fps")
     }
 
     // MARK: Software decoding
@@ -525,6 +572,7 @@ private struct VideoPreview: View {
     let revision: Int
 
     @Environment(LibraryStore.self) private var store
+    @Environment(\.appearsActive) private var appearsActive
     @State private var image: NSImage?
     @State private var player: LoopingPlayer?
 
@@ -562,7 +610,18 @@ private struct VideoPreview: View {
                 image = await ThumbnailCache.image(at: poster)
             }
             guard !Task.isCancelled else { return }
-            player = LoopingPlayer(url: url)
+            let looping = LoopingPlayer(url: url)
+            if !appearsActive {
+                looping.player.pause()
+            }
+            player = looping
+        }
+        .onChange(of: appearsActive) {
+            if appearsActive {
+                player?.player.play()
+            } else {
+                player?.player.pause()
+            }
         }
         .onDisappear {
             player?.stop()

@@ -3,6 +3,7 @@ import AVFoundation
 struct PairRendition: Sendable {
     let pair: AppearancePair
     let originals: Playback
+    let maxFPS: Int?
     private let directory: URL
 
     init?(_ pair: AppearancePair, library: VideoLibrary) {
@@ -11,6 +12,7 @@ struct PairRendition: Sendable {
         else { return nil }
         self.pair = pair
         self.originals = originals
+        maxFPS = VideoEntry.effectiveMaxFPS(playbackFPS: first.playbackFPS)
         directory = library.videosDir
     }
 
@@ -28,7 +30,7 @@ struct PairRendition: Sendable {
         let tiers = (pair.optimization?.tiers ?? []).compactMap { tier in
             optimizedPlayback(for: tier).map { (fps: tier.fps, playback: $0) }
         }
-        return VariantSelection.tier(for: policy, sourceFPS: fps, tiers: tiers, fps: \.fps)?.playback ?? originals
+        return VariantSelection.tier(for: policy, sourceFPS: fps, tiers: tiers, fps: \.fps, maxFPS: maxFPS)?.playback ?? originals
     }
 
     func retains(_ playback: Playback) -> Bool {
@@ -218,5 +220,21 @@ struct VideoSourceSelection: Sendable {
     func variant(for policy: PlaybackPolicy) -> URL {
         guard let choice, library.videoURL(for: choice) == fallback else { return fallback }
         return library.bestVariantURL(for: choice, policy: policy) ?? fallback
+    }
+
+    var maxPlaybackFPS: Int? {
+        if let pair {
+            return pair.maxFPS
+        }
+        guard let choice else { return VideoEntry.defaultMaxPlaybackFPS }
+        return library.maxPlaybackFPS(for: choice)
+    }
+
+    func fps(for url: URL, activePair: PairRendition.Playback?) -> Float? {
+        if let activePair {
+            return Float(Double(activePair.validation.timescale) / Double(activePair.validation.frameTicks))
+        }
+        guard let choice else { return nil }
+        return library.fps(for: url, choice: choice)
     }
 }

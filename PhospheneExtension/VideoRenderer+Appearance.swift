@@ -550,6 +550,7 @@ extension VideoRenderer {
         asset = source
         openedFile = playback?.identity(for: source.url) ?? FileIdentity(of: source.url)
         ptsOffset = prepared.loopStart
+        refreshFrameRateLimiter(reset: true)
         for sample in prepared.preroll {
             let adjusted = offsetTimingForLoop(sample)
             Self.setAttachment(kCMSampleAttachmentKey_DoNotDisplay, on: adjusted)
@@ -568,6 +569,7 @@ extension VideoRenderer {
         } else if CMTimebaseGetRate(timebase) == 0 {
             Self.setAttachment(kCMSampleAttachmentKey_DisplayImmediately, on: frame)
         }
+        frameRateLimiter.recordDisplayed(pts: frame.presentationTimeStamp)
         renderer.enqueue(frame)
         lastEnqueuedEnd = frameEnd
         visibleSources.removeAll { $0.start >= time }

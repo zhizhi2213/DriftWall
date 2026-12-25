@@ -1,6 +1,64 @@
 import AVFoundation
 import CoreMedia
 
+/// Caps displayed frames to a target FPS by flagging skipped samples with
+/// `DoNotDisplay`. VideoToolbox still decodes them to preserve P/B-frame
+/// references while WindowServer only composites at the capped rate.
+struct FrameRateLimiter {
+    private(set) var activeMaxFPS: Int?
+    private var displayedBuckets: Set<Int64> = []
+    private var maxBucket: Int64 = .min
+
+    mutating func configure(maxFPS: Int?, sourceFPS: Float) {
+        let active: Int? = if let maxFPS, maxFPS > 0, sourceFPS.isFinite, sourceFPS > Float(maxFPS) * 1.05 {
+            maxFPS
+        } else {
+            nil
+        }
+        if active != activeMaxFPS {
+            activeMaxFPS = active
+            reset()
+        }
+    }
+
+    mutating func configureIfUnset(maxFPS: Int?, sampleDuration: CMTime) {
+        guard activeMaxFPS == nil, let maxFPS, maxFPS > 0,
+              sampleDuration.isNumeric, sampleDuration > .zero else { return }
+        let sourceFPS = Float(1.0 / sampleDuration.seconds)
+        if sourceFPS > Float(maxFPS) * 1.05 {
+            configure(maxFPS: maxFPS, sourceFPS: sourceFPS)
+        }
+    }
+
+    mutating func reset() {
+        displayedBuckets.removeAll(keepingCapacity: true)
+        maxBucket = .min
+    }
+
+    mutating func recordDisplayed(pts: CMTime) {
+        _ = shouldSkip(pts: pts)
+    }
+
+    /// Returns `true` when another frame has already been presented in this
+    /// target-rate slot and this sample should be marked `DoNotDisplay`.
+    mutating func shouldSkip(pts: CMTime) -> Bool {
+        guard let maxFPS = activeMaxFPS, pts.isNumeric else { return false }
+        let bucket = Int64(floor(pts.seconds * Double(maxFPS) + 1e-6))
+        if displayedBuckets.contains(bucket) {
+            return true
+        }
+        displayedBuckets.insert(bucket)
+        if bucket > maxBucket {
+            maxBucket = bucket
+            if displayedBuckets.count > 32 {
+                let cutoff = maxBucket - 32
+                displayedBuckets = displayedBuckets.filter { $0 > cutoff }
+            }
+        }
+        return false
+    }
+}
+
 extension VideoRenderer {
     // MARK: - Targets
 
@@ -359,6 +417,7 @@ extension VideoRenderer {
         if resumeTime == nil {
             ptsOffset = .zero
         }
+        refreshFrameRateLimiter(reset: true)
         CMTimebaseSetTime(timebase, time: lastEnqueuedEnd)
         recordSnapshotSource(at: lastEnqueuedEnd)
         if resumeTime == nil {
@@ -439,6 +498,7 @@ extension VideoRenderer {
         // Fresh timeline from 0.
         ptsOffset = .zero
         lastEnqueuedEnd = .zero
+        refreshFrameRateLimiter(reset: true)
         CMTimebaseSetTime(timebase, time: .zero)
         recordSnapshotSource(at: .zero)
 
@@ -467,10 +527,20 @@ extension VideoRenderer {
         if holding, time.isNumeric, time > .zero {
             CMTimebaseSetTime(timebase, time: time)
         }
+        frameRateLimiter.recordDisplayed(pts: frame.presentationTimeStamp)
         Self.setAttachment(kCMSampleAttachmentKey_DisplayImmediately, on: frame)
         renderer.enqueue(frame)
         if let end = sampleEnd(frame) {
             lastEnqueuedEnd = end
+        }
+    }
+
+    func refreshFrameRateLimiter(reset: Bool = false) {
+        let maxFPS = variantSelector?.maxPlaybackFPS
+        let sourceFPS = variantSelector?.fps(for: asset.url, activePair: activePair) ?? 0
+        frameRateLimiter.configure(maxFPS: maxFPS, sourceFPS: sourceFPS)
+        if reset {
+            frameRateLimiter.reset()
         }
     }
 
@@ -594,6 +664,7 @@ extension VideoRenderer {
         nextReader = nil
         nextOutput = nil
         nextFile = nil
+        refreshFrameRateLimiter()
         recordSnapshotSource(at: ptsOffset)
         prepareNextReader()
         prepareAppearanceCut()
@@ -687,6 +758,13 @@ extension VideoRenderer {
             // with invalid PTS must not poison the timeline offset.
             if let end = sampleEnd(adjusted), end > lastEnqueuedEnd {
                 lastEnqueuedEnd = end
+            }
+            if frameRateLimiter.activeMaxFPS == nil,
+               variantSelector?.fps(for: asset.url, activePair: activePair) == nil {
+                frameRateLimiter.configureIfUnset(maxFPS: variantSelector?.maxPlaybackFPS, sampleDuration: adjusted.duration)
+            }
+            if sample === input, frameRateLimiter.shouldSkip(pts: adjusted.presentationTimeStamp) {
+                Self.setAttachment(kCMSampleAttachmentKey_DoNotDisplay, on: adjusted)
             }
             renderer.enqueue(adjusted)
         }

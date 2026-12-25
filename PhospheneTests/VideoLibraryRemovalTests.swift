@@ -201,8 +201,8 @@ struct VideoLibraryRemovalTests {
         defer { try? fm.removeItem(at: root) }
         let owner = UUID().uuidString
         let counterpart = UUID().uuidString
-        let original = try writeEntry(owner, in: library)
-        let alternate = try writeEntry(counterpart, in: library)
+        let original = try writeEntry(owner, in: library, playbackFPS: 0)
+        let alternate = try writeEntry(counterpart, in: library, playbackFPS: 0)
         let generation = UUID()
         let optimization = original.deletingLastPathComponent().appendingPathComponent(".paired-variants-\(generation.uuidString)")
         let originalTiers = optimization.appendingPathComponent("original")
@@ -574,10 +574,10 @@ struct VideoLibraryRemovalTests {
         #expect(!fm.fileExists(atPath: alternate.path))
     }
 
-    private func writeEntry(_ id: String, in library: VideoLibrary, variants: [VideoVariant]? = nil) throws -> URL {
+    private func writeEntry(_ id: String, in library: VideoLibrary, variants: [VideoVariant]? = nil, playbackFPS: Int? = nil) throws -> URL {
         let directory = library.videosDir.appendingPathComponent(id)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let entry = VideoEntry(id: id, name: "Sample", filename: "sample.mov", duration: 1, fps: 24, resolution: .zero, dateAdded: .now, variants: variants)
+        let entry = VideoEntry(id: id, name: "Sample", filename: "sample.mov", duration: 1, fps: 24, resolution: .zero, dateAdded: .now, variants: variants, playbackFPS: playbackFPS)
         let media = library.videoURL(for: entry)
         try Data([1]).write(to: media)
         try JSONEncoder().encode(entry).write(to: directory.appendingPathComponent("metadata.json"))

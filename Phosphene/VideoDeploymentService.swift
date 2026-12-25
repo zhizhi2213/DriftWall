@@ -586,6 +586,8 @@ enum VideoDeploymentService {
 
     /// Metadata structure for reading entries (mirrors the extension's VideoEntry).
     nonisolated struct EntryInfo: Codable, Sendable {
+        static let defaultMaxPlaybackFPS = 30
+
         let id: String
         var name: String
         var filename: String
@@ -595,6 +597,8 @@ enum VideoDeploymentService {
         var dateAdded: Date
         var sourceIsHDR: Bool?
         var variants: [VideoVariant]?
+        /// Per-video max playback FPS: `nil` uses default (30), `0` means uncapped (source rate).
+        var playbackFPS: Int?
     }
 
     /// List all valid video entries in the extension container.
@@ -661,6 +665,29 @@ enum VideoDeploymentService {
             metadata.name = trimmed
             try JSONEncoder().encode(metadata).write(to: metadataURL, options: .atomic)
             return true
+        }
+        if changed {
+            notifyExtensionLibraryChanged()
+        }
+    }
+
+    /// Persist a per-video playback frame-rate cap (`0` for uncapped source rate, `> 0` for a cap)
+    /// and notify the extension so live wallpapers adopt it immediately.
+    static func setPlaybackFPS(entryIDs: [String], fps: Int?) throws {
+        let normalized: Int? = fps.map { max(0, $0) }
+        let dirs = entryIDs.compactMap { id in validatedEntryDir(id).map { (id, $0) } }
+        guard !dirs.isEmpty else { return }
+        let changed = try AppearancePair.withLibraryLock(in: videosFolderURL) {
+            var anyChanged = false
+            for (id, entryDir) in dirs {
+                let metadataURL = entryDir.appendingPathComponent("metadata.json")
+                var metadata = try readEntry(id, in: entryDir, matching: nil)
+                guard metadata.playbackFPS != normalized else { continue }
+                metadata.playbackFPS = normalized
+                try JSONEncoder().encode(metadata).write(to: metadataURL, options: .atomic)
+                anyChanged = true
+            }
+            return anyChanged
         }
         if changed {
             notifyExtensionLibraryChanged()

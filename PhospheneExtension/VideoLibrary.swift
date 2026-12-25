@@ -4,6 +4,8 @@ import ImageIO
 import os
 
 struct VideoEntry: Codable {
+    static let defaultMaxPlaybackFPS = 30
+
     let id: String
     var name: String
     var filename: String
@@ -13,6 +15,14 @@ struct VideoEntry: Codable {
     var dateAdded: Date
     var sourceIsHDR: Bool?
     var variants: [VideoVariant]?
+    /// Per-video max playback FPS: `nil` uses `defaultMaxPlaybackFPS` (30),
+    /// `0` means uncapped (source rate), and `> 0` caps playback to that rate.
+    var playbackFPS: Int?
+
+    static func effectiveMaxFPS(playbackFPS: Int?) -> Int? {
+        guard let fps = playbackFPS else { return defaultMaxPlaybackFPS }
+        return fps > 0 ? fps : nil
+    }
 }
 
 final class VideoLibrary: Sendable {
@@ -175,6 +185,21 @@ final class VideoLibrary: Sendable {
             .appendingPathComponent(variant.filename)
     }
 
+    func maxPlaybackFPS(for id: String) -> Int? {
+        VideoEntry.effectiveMaxFPS(playbackFPS: entry(for: id)?.playbackFPS)
+    }
+
+    func fps(for url: URL, choice id: String) -> Float? {
+        guard let entry = entry(for: id) else { return nil }
+        if videoURL(for: entry) == url {
+            return entry.fps > 0 ? Float(entry.fps) : nil
+        }
+        if let variant = availableVariants(for: entry).first(where: { variantURL(for: id, variant: $0) == url }) {
+            return Float(variant.fps)
+        }
+        return nil
+    }
+
     /// Select the best variant URL for a given playback policy (selection rules
     /// in `VariantSelection`). Falls back to the original file URL when the policy
     /// resolves to no variant. Returns `nil` only if the entry doesn't exist.
@@ -185,6 +210,7 @@ final class VideoLibrary: Sendable {
             sourceIsHDR: entry.sourceIsHDR,
             sourceFPS: sourceFPS,
             variants: availableVariants(for: entry),
+            maxFPS: VideoEntry.effectiveMaxFPS(playbackFPS: entry.playbackFPS),
         ) else {
             return videoURL(for: entry)
         }

@@ -2142,6 +2142,26 @@
         }
       }
     },
+    "%lld fps (Default)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fps（默认）"
+          }
+        }
+      }
+    },
+    "%lld fps (Original)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fps（原片）"
+          }
+        }
+      }
+    },
     "Frame Rate": {
       "localizations": {
         "zh-Hans": {

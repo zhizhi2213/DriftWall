@@ -14,23 +14,41 @@ enum VariantSelection {
         sourceIsHDR: Bool?,
         sourceFPS: Int,
         variants: [VideoVariant],
+        maxFPS: Int? = nil,
     ) -> VideoVariant? {
-        tier(for: policy, sourceFPS: sourceFPS, tiers: variants.filter { $0.supports(sourceIsHDR: sourceIsHDR) }, fps: \.fps)
+        tier(
+            for: policy,
+            sourceFPS: sourceFPS,
+            tiers: variants.filter { $0.supports(sourceIsHDR: sourceIsHDR) },
+            fps: \.fps,
+            maxFPS: maxFPS,
+        )
     }
 
-    static func tier<T>(for policy: PlaybackPolicy, sourceFPS: Int, tiers: [T], fps: KeyPath<T, Int>) -> T? {
+    static func tier<T>(
+        for policy: PlaybackPolicy,
+        sourceFPS: Int,
+        tiers: [T],
+        fps: KeyPath<T, Int>,
+        maxFPS: Int? = nil,
+    ) -> T? {
         let sorted = tiers.filter { $0[keyPath: fps] > 0 }.sorted { $0[keyPath: fps] > $1[keyPath: fps] }
+        let eligible = maxFPS.map { limit in sorted.filter { $0[keyPath: fps] <= limit } } ?? sorted
+        let effectiveSource = maxFPS.map { min(sourceFPS, $0) } ?? sourceFPS
 
         switch policy {
         case .paused:
             return nil
         case .full:
-            guard let top = sorted.first, top[keyPath: fps] >= sourceFPS else { return nil }
+            if let limit = maxFPS, sourceFPS > limit {
+                return eligible.first ?? sorted.last { $0[keyPath: fps] < sourceFPS }
+            }
+            guard let top = eligible.first, top[keyPath: fps] >= sourceFPS else { return nil }
             return top
         case .reduced:
-            return sorted.first { $0[keyPath: fps] < sourceFPS } ?? sorted.last
+            return eligible.first { $0[keyPath: fps] < effectiveSource } ?? eligible.last ?? sorted.last
         case .minimal:
-            return sorted.last
+            return eligible.last ?? sorted.last
         }
     }
 }

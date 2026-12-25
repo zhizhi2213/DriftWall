@@ -135,6 +135,7 @@ final class VideoRenderer: @unchecked Sendable {
     // lastEnqueuedEnd tracks the highest sample end time (max, not last — handles B-frames).
     var ptsOffset: CMTime = .zero
     var lastEnqueuedEnd: CMTime = .zero
+    var frameRateLimiter = FrameRateLimiter()
 
     private struct InitialMedia {
         let asset: AVURLAsset
@@ -490,12 +491,14 @@ final class VideoRenderer: @unchecked Sendable {
         currentOutput = output
         ptsOffset = .zero
         lastEnqueuedEnd = .zero
+        refreshFrameRateLimiter(reset: true)
         recordSnapshotSource(at: .zero)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if holdsFrame {
             enqueueRestartFrame(firstPresentableFrame(from: output), holding: true)
         } else if let first = paired ? firstPresentableFrame(from: output) : output.copyNextSampleBuffer() {
+            frameRateLimiter.recordDisplayed(pts: first.presentationTimeStamp)
             renderer.enqueue(first)
             if paired, first.numSamples == 1, first.duration.isNumeric {
                 lastEnqueuedEnd = first.presentationTimeStamp + first.duration
@@ -520,10 +523,15 @@ final class VideoRenderer: @unchecked Sendable {
     }
 
     private func loadInitialSource() {
-        guard let pair = variantSelector?.pair else { return }
-        let playback = pair.playback(for: currentPolicy)
-        if !loadSource(pair.url(dark: wantsDark, in: playback), pair: playback) {
-            _ = loadSource(pair.url(dark: wantsDark), pair: pair.originals)
+        if let pair = variantSelector?.pair {
+            let playback = pair.playback(for: currentPolicy)
+            if !loadSource(pair.url(dark: wantsDark, in: playback), pair: playback) {
+                _ = loadSource(pair.url(dark: wantsDark), pair: pair.originals)
+            }
+            return
+        }
+        if let desired = variantSelector?.variant(for: currentPolicy), desired != asset.url {
+            _ = loadSource(desired, pair: nil)
         }
     }
 
@@ -745,15 +753,17 @@ final class VideoRenderer: @unchecked Sendable {
                 return
             }
 
-            let url = requestedURL ?? selector.fallback
+            let desired = reason == .reload ? selector.variant(for: currentPolicy) : (requestedURL ?? selector.variant(for: currentPolicy))
             if !needsMatchedRecovery, reason == .reload, sameChoice, previous?.pair == nil, currentFileMatches,
-               previous?.fallbackIdentity == selector.fallbackIdentity,
-               let choice = selector.choice, selector.library.hasPlayableVariant(asset.url, for: choice) {
+               previous?.fallbackIdentity == selector.fallbackIdentity, asset.url == desired {
+                refreshFrameRateLimiter()
                 prepareNextReader()
                 return
             }
+            let url = desired
             if asset.url == url, currentFileMatches, !flushInFlight, previous?.pair == nil {
                 activePair = nil
+                refreshFrameRateLimiter()
                 if isPaused {
                     scheduleDeepPause()
                 }
@@ -790,6 +800,7 @@ final class VideoRenderer: @unchecked Sendable {
         if rolesChanged || previous?.originals != pair.originals || previous?.pair.optimization != pair.pair.optimization {
             failedSource = nil
         }
+        refreshFrameRateLimiter()
         prepareNextReader()
         prepareAppearanceCut()
         return true

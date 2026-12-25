@@ -559,6 +559,19 @@ final class LibraryStore {
         }
     }
 
+    func setPlaybackFPS(entryID: String, to fps: Int?) {
+        let ids: [String] = if let pair = pairs[entryID]?.saved {
+            [pair.owner, pair.counterpart]
+        } else {
+            [entryID]
+        }
+        do {
+            try VideoDeploymentService.setPlaybackFPS(entryIDs: ids, fps: fps)
+        } catch {
+            libraryError = error.localizedDescription
+        }
+    }
+
     /// Ask to delete `ids`, or the current selection (library videos or downloaded wallpapers).
     func requestDelete(_ ids: Set<String>? = nil) {
         switch section.content {

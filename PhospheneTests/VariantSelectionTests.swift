@@ -222,4 +222,27 @@ struct VariantSelectionTests {
         #expect(VariantSelection.variant(for: .reduced, sourceIsHDR: false, sourceFPS: 60, variants: single)?.fps == 30)
         #expect(VariantSelection.variant(for: .minimal, sourceIsHDR: false, sourceFPS: 60, variants: single)?.fps == 30)
     }
+
+    @Test
+    func `maxFPS caps full policy to the highest tier at or below the cap`() {
+        let tiers = [variant(60, fourK), variant(30, fourK), variant(15, fourK)]
+        #expect(VariantSelection.variant(for: .full, sourceIsHDR: false, sourceFPS: 120, variants: tiers, maxFPS: 30)?.fps == 30)
+        #expect(VariantSelection.variant(for: .reduced, sourceIsHDR: false, sourceFPS: 120, variants: tiers, maxFPS: 30)?.fps == 15)
+        #expect(VariantSelection.variant(for: .minimal, sourceIsHDR: false, sourceFPS: 120, variants: tiers, maxFPS: 30)?.fps == 15)
+
+        #expect(VariantSelection.variant(for: .full, sourceIsHDR: false, sourceFPS: 120, variants: tiers, maxFPS: 60)?.fps == 60)
+        #expect(VariantSelection.variant(for: .reduced, sourceIsHDR: false, sourceFPS: 120, variants: tiers, maxFPS: 60)?.fps == 30)
+
+        #expect(VariantSelection.variant(for: .full, sourceIsHDR: false, sourceFPS: 120, variants: tiers, maxFPS: nil) == nil)
+        // When only a 60 fps variant exists for a 120 fps source capped at 30, prefer 60 fps over decoding 120 fps.
+        #expect(VariantSelection.variant(for: .full, sourceIsHDR: false, sourceFPS: 120, variants: [variant(60, fourK)], maxFPS: 30)?.fps == 60)
+    }
+
+    @Test
+    func `effectiveMaxFPS defaults to 30 and allows uncapped zero`() {
+        #expect(VideoEntry.effectiveMaxFPS(playbackFPS: nil) == 30)
+        #expect(VideoEntry.effectiveMaxFPS(playbackFPS: 0) == nil)
+        #expect(VideoEntry.effectiveMaxFPS(playbackFPS: 60) == 60)
+        #expect(VideoEntry.effectiveMaxFPS(playbackFPS: 15) == 15)
+    }
 }

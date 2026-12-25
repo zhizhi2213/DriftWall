@@ -119,6 +119,44 @@ struct VideoRendererTests {
         await renderer.start()
         return renderer
     }
+
+    @Test
+    func `frame rate limiter caps 120 fps to 30 fps including B-frame reorder`() {
+        var limiter = FrameRateLimiter()
+        limiter.configure(maxFPS: 30, sourceFPS: 120)
+        #expect(limiter.activeMaxFPS == 30)
+
+        // Sequential order: 120 frames over 1 second → exactly 30 displayed.
+        var displayed = 0
+        for i in 0 ..< 120 {
+            if !limiter.shouldSkip(pts: CMTime(value: Int64(i), timescale: 120)) {
+                displayed += 1
+            }
+        }
+        #expect(displayed == 30)
+
+        // Reset and feed B-frame decode order (I/P ahead of B): still 1 frame per 1/30s bucket.
+        limiter.reset()
+        let decodeOrder = [0, 4, 2, 1, 3, 8, 6, 5, 7, 12, 10, 9, 11]
+        let kept = decodeOrder.filter { !limiter.shouldSkip(pts: CMTime(value: Int64($0), timescale: 120)) }
+        #expect(kept == [0, 4, 8, 12])
+    }
+
+    @Test
+    func `frame rate limiter stays inactive when source is within cap or uncapped`() {
+        var limiter = FrameRateLimiter()
+        limiter.configure(maxFPS: 30, sourceFPS: 30)
+        #expect(limiter.activeMaxFPS == nil)
+        for i in 0 ..< 10 {
+            let skipped = limiter.shouldSkip(pts: CMTime(value: Int64(i), timescale: 30))
+            #expect(!skipped)
+        }
+
+        limiter.configure(maxFPS: nil, sourceFPS: 120)
+        #expect(limiter.activeMaxFPS == nil)
+        let skippedUncapped = limiter.shouldSkip(pts: CMTime(value: 1, timescale: 120))
+        #expect(!skippedUncapped)
+    }
 }
 
 private final class RendererLibrary {

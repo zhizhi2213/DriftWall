@@ -42,7 +42,7 @@ final class WallpaperPrefsService {
         didSet { guard alwaysPauseDesktop != oldValue else { return }; savePrefs() }
     }
 
-    var pauseWhenOccluded = false {
+    var pauseWhenOccluded = true {
         didSet { guard pauseWhenOccluded != oldValue else { return }; savePrefs() }
     }
 
