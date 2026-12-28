@@ -63,7 +63,7 @@ actor SteamCMConnection {
     private let timeout: Duration
     private let downloadRegion: @Sendable () -> SteamDownloadRegion
     private var socket: (any SteamCMSocket)?
-    private var steamID: UInt64 = 0
+    private(set) var steamID: UInt64 = 0
     private var sessionID: Int32 = 0
     private var nextJobID: UInt64 = 1
     private var jobs: [UInt64: CheckedContinuation<Packet, any Error>] = [:]

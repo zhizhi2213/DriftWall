@@ -39,17 +39,6 @@ nonisolated struct URLSessionSteamContentFetcher: SteamContentFetching {
     }
 }
 
-nonisolated struct SteamPublishedFile: Sendable, Equatable {
-    let id: UInt64
-    let result: Int32
-    let title: String
-    let appID: UInt32
-    let manifestID: UInt64
-    let fileURL: String?
-    let size: UInt64
-    let timeUpdated: Date?
-}
-
 /// Downloads depot content (Workshop items or shared scene assets) over a logged-on Steam CM session.
 actor SteamContentClient {
     nonisolated enum Failure: LocalizedError, Equatable {
@@ -77,6 +66,9 @@ actor SteamContentClient {
     }
 
     static let itemDetailsMethod = "PublishedFile.GetDetails#1"
+    static let userFilesMethod = "PublishedFile.GetUserFiles#1"
+    static let subscribeMethod = "PublishedFile.Subscribe#1"
+    static let unsubscribeMethod = "PublishedFile.Unsubscribe#1"
     static let depotKeyRequest = "the depot key"
 
     nonisolated struct ContentServer: Sendable, Equatable {
@@ -129,16 +121,31 @@ actor SteamContentClient {
         guard let details = try response.messages(1).first(where: { $0.varint(2) == id }) else {
             throw Failure.itemUnavailable(id, eresult: 9)
         }
-        let updated = details.varint(20).flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
-        return SteamPublishedFile(
-            id: id,
-            result: details.int32(1) ?? 2,
-            title: details.string(16) ?? "",
-            appID: UInt32(truncatingIfNeeded: details.varint(5) ?? 0),
-            manifestID: details.fixed64(14) ?? 0,
-            fileURL: details.string(10).flatMap { $0.isEmpty ? nil : $0 },
-            size: details.varint(8) ?? 0,
-            timeUpdated: updated,
+        return try SteamProto.parsePublishedFileDetails(details)
+    }
+
+    func subscribedFiles(of app: UInt32, page: Int, perPage: Int = 50) async throws -> SteamSubscribedPage {
+        let steamID = await connection.steamID
+        guard steamID != 0 else { throw SteamCMConnection.Failure.notLoggedOn }
+        let body = SteamProto.encodeUserFilesRequest(
+            steamID: steamID,
+            appID: app,
+            page: max(page, 1),
+            perPage: max(perPage, 1),
+        )
+        let response = try await connection.serviceMethod(Self.userFilesMethod, body)
+        return try SteamProto.parseUserFilesResponse(response)
+    }
+
+    func setSubscription(_ id: UInt64, of app: UInt32, subscribed: Bool) async throws {
+        let body = SteamProto.encodeSubscriptionRequest(
+            publishedFileID: id,
+            appID: app,
+            subscribe: subscribed,
+        )
+        _ = try await connection.serviceMethod(
+            subscribed ? Self.subscribeMethod : Self.unsubscribeMethod,
+            body,
         )
     }
 

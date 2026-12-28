@@ -172,6 +172,17 @@ struct WorkshopCatalogTests {
         #expect(page.items.count == 3)
     }
 
+    @Test
+    func `a listing page round-trips through JSON`() throws {
+        let original = try WorkshopCatalog.parse(Data(Self.listing.utf8))
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(CatalogPage.self, from: data)
+        #expect(decoded.page == original.page)
+        #expect(decoded.pageCount == original.pageCount)
+        #expect(decoded.total == original.total)
+        #expect(decoded.items == original.items)
+    }
+
     // MARK: - Fixtures
 
     /// A page with the given `results` array, page numbers and query key, wrapped the way

@@ -83,6 +83,8 @@ final class LibraryStore {
     /// The file Quick Look is showing.
     var quickLookURL: URL?
     private(set) var quickLookURLs: [URL] = []
+    /// The remote Workshop / Subscribed wallpaper currently shown in the large preview sheet.
+    var previewingCatalogItem: CatalogItem?
 
     /// Bumped on every library reload; thumbnails reload when it changes.
     private(set) var revision = 0
@@ -243,9 +245,11 @@ final class LibraryStore {
         !selection.isEmpty
     }
 
-    /// Whether the section shows as a grid of icons: the Workshop listing always does.
+    /// Whether the section shows as a grid of icons: remote Workshop listings always do.
     var showsIcons: Bool {
-        (viewMode == .icons && section.content != .transfers) || section.content == .catalog
+        (viewMode == .icons && section.content != .transfers)
+            || section.content == .catalog
+            || section.content == .subscribed
     }
 
     /// Whether the current selection can be deleted.
@@ -254,13 +258,24 @@ final class LibraryStore {
         case .videos: !videoSelection.isEmpty
         case .downloads: !selectedDownloads.isEmpty
         case .catalog: catalog.selectedItem.map { workshop.item($0.id) != nil } ?? false
+        case .subscribed: catalog.selectedSubscribedItem.map { workshop.item($0.id) != nil } ?? false
         case .transfers: false
         }
     }
 
     /// Whether the selection is files on this Mac, which Quick Look and Finder can show.
     var hasLocalSelection: Bool {
-        section.content != .catalog && section.content != .transfers && hasSelection
+        section.content != .catalog && section.content != .subscribed && section.content != .transfers && hasSelection
+    }
+
+    /// Whether pressing Space / Quick Look has a previewable item in the current section.
+    var canPreviewSelection: Bool {
+        switch section.content {
+        case .videos, .downloads: hasSelection
+        case .catalog: catalog.selectedItem != nil
+        case .subscribed: catalog.selectedSubscribedItem != nil
+        case .transfers: false
+        }
     }
 
     // MARK: - Loading
@@ -317,7 +332,7 @@ final class LibraryStore {
         videoSelection = Set(videoSelection.map(visibleVideoID(for:))).intersection(known)
         anchor = anchor.map(visibleVideoID(for:))
 
-        ThumbnailCache.removeAll()
+        ThumbnailCache.removeLocal()
         revision += 1
     }
 
@@ -360,7 +375,8 @@ final class LibraryStore {
         case .videos: videoRows.map(\.id)
         case .downloads: workshopRows.map(\.id)
         case .transfers: []
-        case .catalog: catalog.items.map(\.id)
+        case .catalog: catalog.filteredItems.map(\.id)
+        case .subscribed: catalog.filteredSubscribedItems(matching: search).map(\.id)
         }
     }
 
@@ -372,6 +388,7 @@ final class LibraryStore {
             case .downloads: workshop.staged
             case .transfers: []
             case .catalog: catalog.selection
+            case .subscribed: catalog.subscribedSelection
             }
         }
         set {
@@ -380,14 +397,15 @@ final class LibraryStore {
             case .downloads: workshop.staged = newValue
             case .transfers: break
             case .catalog: catalog.selection = newValue
+            case .subscribed: catalog.subscribedSelection = newValue
             }
         }
     }
 
-    /// A click on a grid tile, with Finder's modifier rules. The Workshop listing selects
+    /// A click on a grid tile, with Finder's modifier rules. Remote Workshop listings select
     /// one wallpaper at a time.
     func click(_ id: String) {
-        guard section.content != .catalog else {
+        guard section.content != .catalog, section.content != .subscribed else {
             selection = [id]
             anchor = id
             return
@@ -435,8 +453,13 @@ final class LibraryStore {
         video(for: item).map(VideoDeploymentService.videoURL(for:)) ?? item.preview
     }
 
-    /// Show `id`, or the first selected item, in Quick Look; a second call closes it.
+    /// Show `id`, or the first selected item, in Quick Look (or the remote preview sheet
+    /// for Workshop / Subscribed listings); a second call closes it.
     func toggleQuickLook(_ id: String? = nil) {
+        if previewingCatalogItem != nil {
+            previewingCatalogItem = nil
+            return
+        }
         guard quickLookURL == nil else {
             quickLookURL = nil
             return
@@ -458,10 +481,46 @@ final class LibraryStore {
             let item = id.flatMap(workshop.item) ?? workshopRows.first { workshop.staged.contains($0.id) }?.item
             guard let url = item.flatMap(quickLookURL(for:)) else { return }
             quickLookURLs = [url]
-        case .transfers, .catalog:
+        case .catalog:
+            let item = id.flatMap { id in catalog.items.first { $0.id == id } } ?? catalog.selectedItem
+            previewingCatalogItem = item
+            return
+        case .subscribed:
+            let list = catalog.filteredSubscribedItems(matching: search)
+            let item = id.flatMap { id in list.first { $0.id == id } } ?? catalog.selectedSubscribedItem
+            previewingCatalogItem = item
+            return
+        case .transfers:
             return
         }
         quickLookURL = quickLookURLs.first
+    }
+
+    /// Move the active remote preview sheet to the previous or next item in the current list.
+    func stepCatalogPreview(by delta: Int) {
+        guard let current = previewingCatalogItem else { return }
+        let list = activeCatalogPreviewList
+        guard let index = list.firstIndex(where: { $0.id == current.id }) else { return }
+        let nextIndex = index + delta
+        guard list.indices.contains(nextIndex) else { return }
+        let next = list[nextIndex]
+        previewingCatalogItem = next
+        selection = [next.id]
+        anchor = next.id
+    }
+
+    func catalogPreviewPosition(of item: CatalogItem) -> (index: Int, total: Int)? {
+        let list = activeCatalogPreviewList
+        guard let index = list.firstIndex(where: { $0.id == item.id }) else { return nil }
+        return (index, list.count)
+    }
+
+    private var activeCatalogPreviewList: [CatalogItem] {
+        switch section.content {
+        case .catalog: catalog.filteredItems
+        case .subscribed: catalog.filteredSubscribedItems(matching: search)
+        default: []
+        }
     }
 
     // MARK: - Intents
@@ -488,7 +547,7 @@ final class LibraryStore {
                 (pairs[entry.id]?.members ?? [entry]).map(VideoDeploymentService.videoURL(for:))
             }
         case .downloads: workshop.items.filter { ids.contains($0.id) }.map(\.folder)
-        case .transfers, .catalog: []
+        case .transfers, .catalog, .subscribed: []
         }
         guard !urls.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting(urls)
@@ -587,6 +646,11 @@ final class LibraryStore {
             pendingDelete = .downloads(selected)
         case .catalog:
             let ids = ids ?? catalog.selection
+            let selected = workshop.items.filter { ids.contains($0.id) }
+            guard !selected.isEmpty else { return }
+            pendingDelete = .downloads(selected)
+        case .subscribed:
+            let ids = ids ?? catalog.subscribedSelection
             let selected = workshop.items.filter { ids.contains($0.id) }
             guard !selected.isEmpty else { return }
             pendingDelete = .downloads(selected)

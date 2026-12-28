@@ -1,4 +1,5 @@
 import AppKit
+import Propofol
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
@@ -58,6 +59,7 @@ private struct LibraryRoot: View {
 
     @Environment(PhospheneManager.self) private var manager
     @Environment(LibraryStore.self) private var store
+    @Environment(CatalogStore.self) private var catalog
     @Environment(WorkshopLibrary.self) private var workshop
     @Environment(WorkshopDownloadService.self) private var downloader
 
@@ -109,6 +111,9 @@ private struct LibraryRoot: View {
         }
         .sheet(isPresented: $downloader.isSignInSheetPresented) {
             SteamSignInSheet()
+        }
+        .sheet(item: $store.previewingCatalogItem) { item in
+            CatalogPreviewSheet(item: item)
         }
         .quickLookPreview($store.quickLookURL, in: store.quickLookURLs)
         .modifier(CollectionDeletePrompt())
@@ -166,6 +171,9 @@ private struct LibraryRoot: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             workshop.refresh()
         }
+        .onChange(of: downloader.isSignedIn) { _, isSignedIn in
+            catalog.handleSignInChanged(isSignedIn: isSignedIn)
+        }
     }
 
     private func importDropped(_ urls: [URL]) {
@@ -189,7 +197,10 @@ private struct LibraryDetail: View {
     var body: some View {
         @Bindable var store = store
         LibraryContent()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.canvasBackground)
             .navigationTitle(title)
+            .safeAreaInset(edge: .top, spacing: 0) { DashboardHeaderStrip() }
             .safeAreaInset(edge: .bottom, spacing: 0) { LibraryStatusBar() }
             .inspector(isPresented: $store.showInspector) {
                 LibraryInspector()
@@ -209,6 +220,7 @@ private struct LibraryDetail: View {
         case .downloads: Text("Search Wallpapers")
         case .transfers: Text("Search Downloads")
         case .catalog: Text("Search the Workshop")
+        case .subscribed: Text("Search Subscribed")
         }
     }
 
@@ -216,6 +228,8 @@ private struct LibraryDetail: View {
         switch store.section {
         case .catalog:
             String(localized: "Workshop")
+        case .subscribed:
+            String(localized: "Subscribed")
         case .downloading:
             String(localized: "Downloading")
         case .allVideos:
@@ -279,7 +293,19 @@ private struct LibraryContent: View {
         case .catalog:
             CatalogBrowser()
                 .navigationSubtitle(catalogSubtitle)
+        case .subscribed:
+            SubscribedBrowser()
+                .navigationSubtitle(subscribedSubtitle)
         }
+    }
+
+    private var subscribedSubtitle: String {
+        guard downloader.isSignedIn, catalog.subscribedTotal > 0 else { return "" }
+        let shown = catalog.filteredSubscribedItems(matching: store.search).count
+        if !store.search.isEmpty {
+            return String(localized: "\(shown) matching")
+        }
+        return String(localized: "\(catalog.subscribedTotal) wallpapers")
     }
 
     private var transfersSubtitle: String {
@@ -328,9 +354,19 @@ private struct LibraryToolbar: ToolbarContent {
                         Text(verbatim: sort.name).tag(sort)
                     }
                 }
-                .pickerStyle(.menu)
+                .pickerStyle(.segmented)
                 .disabled(catalog.isSearching)
                 .help("Sort the Workshop’s wallpapers")
+            }
+        } else if content == .subscribed {
+            if downloader.isSignedIn {
+                ToolbarItem {
+                    Button("Refresh", systemImage: "arrow.clockwise") {
+                        catalog.reloadSubscribed()
+                    }
+                    .disabled(catalog.subscribedPhase == .loading)
+                    .help("Refresh subscribed wallpapers from Steam")
+                }
             }
         } else if content == .transfers {
             if downloader.hasFailures {
@@ -533,9 +569,143 @@ private struct SceneAssetsBanner: View {
                 .controlSize(.small)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.bar)
+        .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+    }
+}
+
+/// FlClash-inspired top dashboard KPI strip + quick type filter pills for Workshop & Subscribed.
+private struct DashboardHeaderStrip: View {
+    @Environment(PhospheneManager.self) private var manager
+    @Environment(LibraryStore.self) private var store
+    @Environment(CatalogStore.self) private var catalog
+    @Environment(WorkshopDownloadService.self) private var downloader
+
+    private var showsKindFilter: Bool {
+        store.section.content == .catalog || store.section.content == .subscribed
+    }
+
+    var body: some View {
+        let prefs = manager.prefsService
+        let active = prefs.selections.first
+        let isPaused = prefs.userPaused || prefs.alwaysPauseDesktop
+        HStack(spacing: 8) {
+            // Active Desktop Wallpaper KPI pill
+            Button {
+                if active != nil {
+                    store.section = .inUse
+                } else {
+                    store.openWallpaperSettings()
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(active == nil ? Color.secondary.opacity(0.45) : (isPaused ? Color.orange : Color.green))
+                        .frame(width: 7, height: 7)
+                    Text("Desktop")
+                        .foregroundStyle(.secondary)
+                    Text(verbatim: active?.videoName ?? String(localized: "Not Set"))
+                        .fontWeight(.medium)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .font(.caption)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+                }
+            }
+            .buttonStyle(.plain)
+            .help("View currently active desktop wallpaper")
+
+            // Power / GPU Optimization KPI pill
+            HStack(spacing: 6) {
+                Image(systemName: "bolt.shield.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(prefs.pauseWhenOccluded ? Color.accentColor : Color.secondary)
+                Text("GPU Eco")
+                    .foregroundStyle(.secondary)
+                Text(prefs.pauseWhenOccluded ? "On" : "Off")
+                    .fontWeight(.medium)
+                    .foregroundStyle(prefs.pauseWhenOccluded ? Color.accentColor : Color.secondary)
+            }
+            .font(.caption)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+            }
+            .help("Pause playback automatically when displays are covered")
+
+            if downloader.activeDownloadCount > 0 {
+                Button {
+                    store.section = .downloading
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.accentColor)
+                        Text("\(downloader.activeDownloadCount) downloading")
+                            .fontWeight(.medium)
+                            .monospacedDigit()
+                    }
+                    .font(.caption)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.accentColor.opacity(0.35), lineWidth: 0.8)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Spacer(minLength: 8)
+
+            if showsKindFilter {
+                HStack(spacing: 5) {
+                    ForEach(CatalogStore.KindFilter.allCases, id: \.self) { filter in
+                        let selected = catalog.kindFilter == filter
+                        Button {
+                            catalog.kindFilter = filter
+                        } label: {
+                            Text(verbatim: filter.label)
+                                .font(.caption.weight(selected ? .semibold : .medium))
+                                .foregroundStyle(selected ? Theme.onAccent : Color.secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.cardSurface),
+                                    in: Capsule(),
+                                )
+                                .overlay {
+                                    if !selected {
+                                        Capsule()
+                                            .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 9)
+        .background(Theme.canvasBackground)
         .overlay(alignment: .bottom) { Divider() }
     }
 }
@@ -544,43 +714,71 @@ private struct SceneAssetsBanner: View {
 
 private struct VideoEmptyState: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        switch store.section {
-        case .lightDarkPairs:
-            ContentUnavailableView {
-                Label("No Light/Dark Pairs", image: .lightDarkPair)
-            } description: {
-                Text("Select two videos in All Videos to create a light/dark pair.")
-            } actions: {
-                Button("All Videos") { store.section = .allVideos }
-            }
-        case .collection:
-            ContentUnavailableView {
-                Label("No Videos in This Collection", systemImage: "rectangle.stack")
-            } description: {
-                Text("In All Videos, Control-click videos and choose Add to Collection.")
-            } actions: {
-                Button("All Videos") { store.section = .allVideos }
-            }
-        case .inUse:
-            ContentUnavailableView {
-                Label("No Wallpaper in Use", systemImage: "play.rectangle")
-            } description: {
-                Text("Choose a Phosphene video in System Settings › Wallpaper.")
-            } actions: {
-                Button("Open Wallpaper Settings") { store.openWallpaperSettings() }
-            }
-        default:
-            ContentUnavailableView {
-                Label("No Videos", systemImage: "film.stack")
-            } description: {
-                Text("Add a video to use as your wallpaper, or drop one here.")
-            } actions: {
-                Button("Add Video…") { store.addVideo() }
-                    .buttonStyle(.borderedProminent)
+        Group {
+            switch store.section {
+            case .lightDarkPairs:
+                ContentUnavailableView {
+                    Label {
+                        Text("No Light/Dark Pairs")
+                    } icon: {
+                        Image(.lightDarkPair)
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 34, height: 34)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                } description: {
+                    Text("Select two videos in All Videos to create a light/dark pair.")
+                } actions: {
+                    Button("All Videos") { store.section = .allVideos }
+                        .buttonStyle(.borderedProminent)
+                    Button("Light/Dark Pair Converter…") { openWindow(value: PairConverterRequest.blank) }
+                        .buttonStyle(.bordered)
+                }
+            case .collection:
+                ContentUnavailableView {
+                    Label("No Videos in This Collection", systemImage: "rectangle.stack")
+                } description: {
+                    Text("In All Videos, Control-click videos and choose Add to Collection.")
+                } actions: {
+                    Button("All Videos") { store.section = .allVideos }
+                        .buttonStyle(.borderedProminent)
+                }
+            case .inUse:
+                ContentUnavailableView {
+                    Label("No Wallpaper in Use", systemImage: "play.rectangle")
+                } description: {
+                    Text("Choose a Phosphene video in System Settings › Wallpaper.")
+                } actions: {
+                    Button("Open Wallpaper Settings") { store.openWallpaperSettings() }
+                        .buttonStyle(.borderedProminent)
+                }
+            default:
+                ContentUnavailableView {
+                    Label("No Videos", systemImage: "film.stack")
+                } description: {
+                    Text("Add a video to use as your wallpaper, or drop one here.")
+                } actions: {
+                    Button("Add Video…") { store.addVideo() }
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 440)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 24)
+        .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+        }
+        .shadow(color: .black.opacity(0.05), radius: 10, y: 3)
+        .padding(24)
     }
 }
 
@@ -669,7 +867,7 @@ struct LibraryCommands: Commands {
             Divider()
             Button("Quick Look") { store?.toggleQuickLook() }
                 .keyboardShortcut("y")
-                .disabled(!(store?.hasLocalSelection ?? false))
+                .disabled(!(store?.canPreviewSelection ?? false))
             Button("Show in Finder") { store?.showSelectionInFinder() }
                 .keyboardShortcut("r")
                 .disabled(!(store?.hasLocalSelection ?? false))

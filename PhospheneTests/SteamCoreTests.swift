@@ -115,4 +115,80 @@ struct SteamCoreTests {
         let kv = try SteamKeyValues.parse(#""appinfo" { "depots" { "431961" { "manifests" { "public" { "gid" "12345" } } } } }"#)
         #expect(kv["appinfo"]?["depots"]?["431961"]?["manifests"]?["public"]?["gid"]?.string == "12345")
     }
+
+    @Test func encodesAndParsesSubscribedUserFiles() throws {
+        let requestData = SteamProto.encodeUserFilesRequest(
+            steamID: 76_561_198_000_000_001,
+            appID: 431_960,
+            page: 2,
+            perPage: 50,
+        )
+        let decodedRequest = try SteamProto.Message(requestData)
+        #expect(decodedRequest.fixed64(1) == 76_561_198_000_000_001)
+        #expect(decodedRequest.varint(2) == 431_960)
+        #expect(decodedRequest.varint(4) == 2)
+        #expect(decodedRequest.varint(5) == 50)
+        #expect(decodedRequest.string(6) == "mysubscriptions")
+        #expect(decodedRequest.bool(20) == true)
+
+        var tag = SteamProto.Writer()
+        tag.string(1, "Video")
+
+        var details = SteamProto.Writer()
+        details.varint(1, 1) // result = OK
+        details.varint(2, 3_846_698_472) // publishedfileid
+        details.varint(5, 431_960) // consumer_appid
+        details.varint(8, 42_000_000) // file_size
+        details.string(11, "https://images.steamusercontent.com/ugc/12345/preview.gif") // preview_url
+        details.fixed64(14, 9_876_543_210) // hcontent_file
+        details.string(16, "Test Wallpaper") // title
+        details.varint(20, 1_750_000_000) // time_updated
+        details.varint(36, 12_345) // subscriptions
+        details.message(52, tag) // tags
+        details.varint(56, 1_750_001_000) // time_subscribed
+
+        var response = SteamProto.Writer()
+        response.varint(1, 88) // total
+        response.message(3, details)
+
+        let page = try SteamProto.parseUserFilesResponse(SteamProto.Message(response.data))
+        #expect(page.total == 88)
+        #expect(page.items.count == 1)
+        let item = try #require(page.items.first)
+        #expect(item.id == 3_846_698_472)
+        #expect(item.result == 1)
+        #expect(item.title == "Test Wallpaper")
+        #expect(item.appID == 431_960)
+        #expect(item.manifestID == 9_876_543_210)
+        #expect(item.previewURL?.absoluteString == "https://images.steamusercontent.com/ugc/12345/preview.gif")
+        #expect(item.size == 42_000_000)
+        #expect(item.subscriptions == 12_345)
+        #expect(item.tags == ["Video"])
+        #expect(item.timeUpdated == Date(timeIntervalSince1970: 1_750_000_000))
+        #expect(item.timeSubscribed == Date(timeIntervalSince1970: 1_750_001_000))
+    }
+
+    @Test func encodesSubscribeAndUnsubscribeRequests() throws {
+        let sub = try SteamProto.Message(SteamProto.encodeSubscriptionRequest(
+            publishedFileID: 3_846_698_472,
+            appID: 431_960,
+            subscribe: true,
+        ))
+        #expect(sub.varint(1) == 3_846_698_472)
+        #expect(sub.varint(2) == 1)
+        #expect(sub.varint(3) == 431_960)
+        #expect(sub.bool(4) == false)
+        #expect(sub.bool(5) == false)
+
+        let unsub = try SteamProto.Message(SteamProto.encodeSubscriptionRequest(
+            publishedFileID: 3_846_698_472,
+            appID: 431_960,
+            subscribe: false,
+        ))
+        #expect(unsub.varint(1) == 3_846_698_472)
+        #expect(unsub.varint(2) == 1)
+        #expect(unsub.varint(3) == 431_960)
+        #expect(unsub.bool(4) == false)
+        #expect(unsub.bool(5) == nil)
+    }
 }

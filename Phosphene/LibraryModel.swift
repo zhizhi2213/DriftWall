@@ -22,6 +22,8 @@ enum LibrarySection: Hashable, RawRepresentable {
     case downloading
     /// The Steam Workshop's listing of Wallpaper Engine wallpapers.
     case catalog
+    /// Wallpaper Engine wallpapers subscribed by the signed-in Steam account.
+    case subscribed
 
     init?(rawValue: String) {
         switch rawValue {
@@ -32,6 +34,7 @@ enum LibrarySection: Hashable, RawRepresentable {
         case "workshop.ready": self = .workshopReady
         case "workshop.downloading": self = .downloading
         case "workshop.catalog": self = .catalog
+        case "workshop.subscribed": self = .subscribed
         default:
             if rawValue.hasPrefix("collection:") {
                 self = .collection(String(rawValue.dropFirst("collection:".count)))
@@ -54,6 +57,7 @@ enum LibrarySection: Hashable, RawRepresentable {
         case let .workshopSource(id): "source:\(id)"
         case .downloading: "workshop.downloading"
         case .catalog: "workshop.catalog"
+        case .subscribed: "workshop.subscribed"
         }
     }
 
@@ -67,6 +71,8 @@ enum LibrarySection: Hashable, RawRepresentable {
         case transfers
         /// Wallpapers on the Steam Workshop.
         case catalog
+        /// Wallpapers subscribed by the signed-in Steam account.
+        case subscribed
     }
 
     var content: Content {
@@ -75,6 +81,7 @@ enum LibrarySection: Hashable, RawRepresentable {
         case .workshopAll, .workshopReady, .workshopSource: .downloads
         case .downloading: .transfers
         case .catalog: .catalog
+        case .subscribed: .subscribed
         }
     }
 }
@@ -89,7 +96,7 @@ enum LibraryViewMode: String {
 /// library keeps (320 points at 2x).
 enum LibraryIconSize {
     static let range: ClosedRange<Double> = 120 ... 320
-    static let standard: Double = 180
+    static let standard: Double = 210
     static let step: Double = 40
 
     static func clamped(_ size: Double) -> Double {
@@ -222,6 +229,15 @@ nonisolated struct LibraryTileModel: Identifiable, Equatable {
         case fit
     }
 
+    /// Download / action state shown on structured Workshop & Subscribed cards.
+    enum ActionState: Equatable {
+        case none
+        case available
+        case downloading(Double)
+        case failed
+        case downloaded
+    }
+
     let id: String
     let title: String
     let image: URL?
@@ -233,6 +249,19 @@ nonisolated struct LibraryTileModel: Identifiable, Equatable {
     let badge: Badge?
     let help: String
     var isPair = false
+    /// Whether hovering the tile loads and animates its remote Workshop preview GIF.
+    var animatesRemotePreview = false
+    /// Whether the item is in the signed-in Steam account's subscriptions.
+    var isSubscribed = false
+    /// Top-left media pill (e.g. Video / Scene / 4K).
+    var kindLabel: String?
+    /// Top-right media pill (e.g. file size).
+    var sizeLabel: String?
+    /// Structured card footer metadata (left & right).
+    var subtitle: String?
+    var trailingMeta: String?
+    /// Inline Preview / Subscribe / Download action strip for Workshop & Subscribed cards.
+    var actionState = ActionState.none
 }
 
 /// Finder's click rules for a grid: a click selects one item, ⌘-click toggles one,

@@ -253,7 +253,7 @@ final class SteamNativeSession {
     private func scheduleIdleDisconnect() {
         idleDisconnect?.cancel()
         idleDisconnect = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60))
+            try? await Task.sleep(for: .seconds(180))
             guard !Task.isCancelled, let self, self.users == 0 else { return }
             self.disconnect()
         }

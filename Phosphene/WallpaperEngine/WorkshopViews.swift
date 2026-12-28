@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 
 /// Workshop previews, decoded within bounds: they are downloads from strangers and
@@ -7,8 +8,61 @@ nonisolated enum PreviewImage {
     /// Largest picture decoded whole, for animation.
     static let maxAnimatedPixels = 4_096
     static let maxAnimatedFrames = 300
+    /// Largest remote preview downloaded for animation (16 MB).
+    static let maxRemoteAnimatedBytes = 16 * 1_024 * 1_024
     /// Largest picture a thumbnail is made from.
     static let maxSourcePixels = 8_192
+
+    private nonisolated(unsafe) static let remoteAnimatedCache: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.countLimit = 32
+        return cache
+    }()
+
+    private actor RemoteAnimatedInFlight {
+        private var tasks: [URL: Task<NSImage?, Never>] = [:]
+
+        func run(for url: URL, work: @escaping @Sendable () async -> NSImage?) async -> NSImage? {
+            if let existing = tasks[url] {
+                return await existing.value
+            }
+            let task = Task<NSImage?, Never> { await work() }
+            tasks[url] = task
+            let result = await task.value
+            tasks[url] = nil
+            return result
+        }
+    }
+
+    private static let remoteAnimatedInFlight = RemoteAnimatedInFlight()
+
+    private static let remoteAnimatedDiskDir: URL = {
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DriftWall/remote-previews", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }()
+
+    private static func remoteAnimatedDiskURL(for url: URL) -> URL {
+        let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
+        let hex = digest.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        return remoteAnimatedDiskDir.appendingPathComponent(hex)
+    }
+
+    static func cachedRemoteAnimatedDiskURL(for url: URL) -> URL? {
+        let file = remoteAnimatedDiskURL(for: url)
+        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+    }
+
+    private static let remoteAnimatedSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.timeoutIntervalForRequest = 20
+        configuration.httpMaximumConnectionsPerHost = 4
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
+    }()
 
     /// A still of at most `maxPixels` on a side.
     static func thumbnail(at url: URL, maxPixels: Int) -> NSImage? {
@@ -60,6 +114,50 @@ nonisolated enum PreviewImage {
         animated(at: url)
     }
 
+    static func cachedRemoteAnimated(at url: URL?) -> NSImage? {
+        url.flatMap { unsafe remoteAnimatedCache.object(forKey: $0 as NSURL) }
+    }
+
+    /// Downloads a remote Workshop preview image/GIF within size and frame bounds for playback,
+    /// with on-disk caching and in-flight deduplication across hover, inspector, and sheet views.
+    @concurrent
+    static func remoteAnimated(at url: URL?) async -> NSImage? {
+        guard let url, !url.isFileURL else { return nil }
+        if let cached = unsafe remoteAnimatedCache.object(forKey: url as NSURL) {
+            return cached
+        }
+        return await remoteAnimatedInFlight.run(for: url) {
+            if let cached = unsafe remoteAnimatedCache.object(forKey: url as NSURL) {
+                return cached
+            }
+            let diskFile = remoteAnimatedDiskURL(for: url)
+            let data: Data
+            if let cachedData = try? Data(contentsOf: diskFile),
+               !cachedData.isEmpty, cachedData.count <= maxRemoteAnimatedBytes {
+                data = cachedData
+            } else {
+                guard let (fetched, response) = try? await remoteAnimatedSession.data(from: url),
+                      (response as? HTTPURLResponse)?.statusCode == 200,
+                      !fetched.isEmpty, fetched.count <= maxRemoteAnimatedBytes
+                else { return nil }
+                data = fetched
+                try? fetched.write(to: diskFile, options: .atomic)
+            }
+            let image: NSImage?
+            if let source = CGImageSourceCreateWithData(data as CFData, nil),
+               CGImageSourceGetCount(source) <= maxAnimatedFrames,
+               fits(source, within: maxAnimatedPixels),
+               let full = NSImage(data: data) {
+                image = full
+            } else {
+                image = thumbnail(of: data, maxPixels: 1_280)
+            }
+            guard let image else { return nil }
+            unsafe remoteAnimatedCache.setObject(image, forKey: url as NSURL)
+            return image
+        }
+    }
+
     private static func fits(_ source: CGImageSource, within limit: Int) -> Bool {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
@@ -82,10 +180,11 @@ extension NSImage {
 /// An image that plays when it is an animated GIF.
 struct AnimatedImageView: NSViewRepresentable {
     let image: NSImage
+    var isAnimating = true
 
     func makeNSView(context _: Context) -> NSImageView {
         let view = NSImageView()
-        view.animates = true
+        view.animates = isAnimating
         view.imageScaling = .scaleProportionallyUpOrDown
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
@@ -96,6 +195,9 @@ struct AnimatedImageView: NSViewRepresentable {
     func updateNSView(_ view: NSImageView, context _: Context) {
         if view.image !== image {
             view.image = image
+        }
+        if view.animates != isAnimating {
+            view.animates = isAnimating
         }
     }
 }

@@ -1,4 +1,5 @@
 import AVFoundation
+import Propofol
 import SwiftUI
 import VideoToolbox
 
@@ -8,52 +9,62 @@ struct LibraryInspector: View {
     @Environment(CatalogStore.self) private var catalog
 
     var body: some View {
-        switch store.section.content {
-        case .videos:
-            let selected = store.selectedVideos
-            if selected.count == 1, let entry = selected.first {
-                VideoInspector(entry: entry)
-                    .id(entry.id)
-            } else if selected.count == 2, let pair = store.pairAction(for: store.videoSelection) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: InspectorMetrics.sectionSpacing) {
-                        PairComparisonView(selection: pair, swapped: false, contentMode: .fill)
-                            .aspectRatio(16 / 9, contentMode: .fit)
-                            .clipShape(.rect(cornerRadius: InspectorMetrics.previewRadius))
-                        PairMemberNames(pair: pair, swapped: false)
-                        InspectorSection(title: "Paired Wallpaper Actions") {
-                            VideoPairActionButtons(pair: pair, store: store)
+        Group {
+            switch store.section.content {
+            case .videos:
+                let selected = store.selectedVideos
+                if selected.count == 1, let entry = selected.first {
+                    VideoInspector(entry: entry)
+                        .id(entry.id)
+                } else if selected.count == 2, let pair = store.pairAction(for: store.videoSelection) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: InspectorMetrics.sectionSpacing) {
+                            PairComparisonView(selection: pair, swapped: false, contentMode: .fill)
+                                .aspectRatio(16 / 9, contentMode: .fit)
+                                .clipShape(.rect(cornerRadius: InspectorMetrics.previewRadius))
+                            PairMemberNames(pair: pair, swapped: false)
+                            InspectorSection(title: "Paired Wallpaper Actions") {
+                                VideoPairActionButtons(pair: pair, store: store)
+                            }
                         }
+                        .inspectorPadding()
                     }
-                    .inspectorPadding()
+                } else if selected.count > 1 {
+                    SelectionSummary(count: selected.count, detail: nil)
+                } else {
+                    emptySelection(Text("Select a video to view its details."))
                 }
-            } else if selected.count > 1 {
-                SelectionSummary(count: selected.count, detail: nil)
-            } else {
-                emptySelection(Text("Select a video to view its details."))
-            }
-        case .downloads:
-            let selected = store.selectedDownloads
-            if selected.count == 1, let item = selected.first {
-                DownloadInspector(item: item)
-            } else if selected.count > 1 {
-                let renderable = store.renderableSelection.count
-                SelectionSummary(
-                    count: selected.count,
-                    detail: String(localized: "\(renderable) can become videos"),
-                )
-            } else {
-                emptySelection(Text("Select wallpapers to see what Phosphene can make of them."))
-            }
-        case .transfers:
-            emptySelection(Text("Download progress and retry controls appear in the list."))
-        case .catalog:
-            if let item = catalog.selectedItem {
-                CatalogInspector(item: item)
-            } else {
-                emptySelection(Text("Select a wallpaper to view its details."))
+            case .downloads:
+                let selected = store.selectedDownloads
+                if selected.count == 1, let item = selected.first {
+                    DownloadInspector(item: item)
+                } else if selected.count > 1 {
+                    let renderable = store.renderableSelection.count
+                    SelectionSummary(
+                        count: selected.count,
+                        detail: String(localized: "\(renderable) can become videos"),
+                    )
+                } else {
+                    emptySelection(Text("Select wallpapers to see what Phosphene can make of them."))
+                }
+            case .transfers:
+                emptySelection(Text("Download progress and retry controls appear in the list."))
+            case .catalog:
+                if let item = catalog.selectedItem {
+                    CatalogInspector(item: item)
+                } else {
+                    emptySelection(Text("Select a wallpaper to view its details."))
+                }
+            case .subscribed:
+                if let item = catalog.selectedSubscribedItem {
+                    CatalogInspector(item: item)
+                } else {
+                    emptySelection(Text("Select a wallpaper to view its details."))
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.canvasBackground)
     }
 
     private func emptySelection(_ description: Text) -> some View {
@@ -84,9 +95,9 @@ private struct SelectionSummary: View {
 // MARK: - Shared pieces
 
 private enum InspectorMetrics {
-    static let padding: CGFloat = 16
-    static let sectionSpacing: CGFloat = 16
-    static let previewRadius: CGFloat = 8
+    static let padding: CGFloat = 14
+    static let sectionSpacing: CGFloat = 12
+    static let previewRadius: CGFloat = 12
 }
 
 private extension View {
@@ -95,11 +106,11 @@ private extension View {
     func inspectorPadding() -> some View {
         padding(.horizontal, InspectorMetrics.padding)
             .padding(.bottom, InspectorMetrics.padding)
-            .padding(.top, LibraryGridMetrics.padding)
+            .padding(.top, InspectorMetrics.padding)
     }
 }
 
-/// A titled group of inspector content.
+/// A titled group of inspector content in a FlClash-style rounded surface card.
 private struct InspectorSection<Content: View>: View {
     let title: LocalizedStringKey
     @ViewBuilder var content: Content
@@ -107,11 +118,17 @@ private struct InspectorSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+        }
     }
 }
 
@@ -137,6 +154,7 @@ private struct InfoRows: View {
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 12)
                     Text(verbatim: row.value)
+                        .monospacedDigit()
                         .multilineTextAlignment(.trailing)
                         .textSelection(.enabled)
                 }
@@ -916,14 +934,22 @@ private struct CatalogInspector: View {
 
     var body: some View {
         let status = catalog.status(of: item.id, downloaded: workshop.item(item.id) == nil ? [] : [item.id])
+        let subscribed = catalog.isSubscribed(item.id)
+        let updatingSubscription = catalog.isUpdatingSubscription(item.id)
         ScrollView {
             VStack(alignment: .leading, spacing: InspectorMetrics.sectionSpacing) {
-                CatalogPreview(url: item.preview, placeholder: item.kind.symbol)
+                CatalogPreview(url: item.preview, placeholder: item.kind.symbol) {
+                    store.previewingCatalogItem = item
+                }
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: item.title)
                         .font(.headline)
                         .lineLimit(3)
-                    action(status)
+                    HStack(spacing: 8) {
+                        action(status)
+                        subscriptionButton(subscribed: subscribed, busy: updatingSubscription)
+                    }
+                    secondaryAction(status)
                 }
                 if case let .failed(reason) = status {
                     Text(verbatim: reason)
@@ -931,8 +957,14 @@ private struct CatalogInspector: View {
                         .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let subError = catalog.subscriptionError(for: item.id) {
+                    Text(verbatim: subError)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if !downloader.isSignedIn, status == .available {
-                    Text("Click Download to sign in with a Steam QR code. Video wallpapers are added directly to System Settings → Wallpaper.")
+                    Text("Click Download or Subscribe to sign in with a Steam QR code.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -945,44 +977,39 @@ private struct CatalogInspector: View {
         }
     }
 
+    private func subscriptionButton(subscribed: Bool, busy: Bool) -> some View {
+        Button {
+            catalog.toggleSubscription(for: item)
+        } label: {
+            if busy {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Label(
+                    subscribed ? "Subscribed" : "Subscribe",
+                    systemImage: subscribed ? "star.fill" : "star",
+                )
+            }
+        }
+        .buttonStyle(.bordered)
+        .disabled(busy)
+        .help(subscribed ? "Unsubscribe from this Steam Workshop wallpaper" : "Subscribe to this wallpaper on Steam Workshop")
+    }
+
     @ViewBuilder
     private func action(_ status: CatalogStore.Status) -> some View {
         switch status {
         case .downloaded:
-            VStack(alignment: .leading, spacing: 8) {
-                if let made = workshop.records[item.id] {
-                    Button("Show in Library") { store.reveal(videoID: made.entryID) }
-                        .buttonStyle(.borderedProminent)
-                    Button("Open Wallpaper Settings…") { store.openWallpaperSettings() }
-                } else {
-                    Button("Show in All Wallpapers") { store.reveal(downloadID: item.id) }
-                        .buttonStyle(.borderedProminent)
-                }
-                Button("Delete Download…", role: .destructive) {
-                    store.requestDelete([item.id])
-                }
+            if let made = workshop.records[item.id] {
+                Button("Show in Library") { store.reveal(videoID: made.entryID) }
+                    .buttonStyle(.borderedProminent)
+            } else {
+                Button("Show in All Wallpapers") { store.reveal(downloadID: item.id) }
+                    .buttonStyle(.borderedProminent)
             }
-        case let .downloading(progress, done, total):
-            VStack(alignment: .leading, spacing: 6) {
-                if total > 0 {
-                    ProgressView(value: progress) {
-                        let doneText = ByteCountFormatter.string(fromByteCount: Int64(clamping: done), countStyle: .file)
-                        let totalText = ByteCountFormatter.string(fromByteCount: Int64(clamping: total), countStyle: .file)
-                        Text(verbatim: "\(doneText) / \(totalText)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                } else {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("Connecting to Steam…")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Button("Cancel") { catalog.cancel(item.id) }
-            }
+        case .downloading:
+            Button("Cancel") { catalog.cancel(item.id) }
+                .buttonStyle(.bordered)
         case .failed:
             Button("Try Again") { catalog.get(item.id) }
                 .buttonStyle(.borderedProminent)
@@ -990,6 +1017,42 @@ private struct CatalogInspector: View {
             Button("Download") { catalog.get(item.id) }
                 .buttonStyle(.borderedProminent)
                 .help("Download directly from Steam Workshop via QR sign-in")
+        }
+    }
+
+    @ViewBuilder
+    private func secondaryAction(_ status: CatalogStore.Status) -> some View {
+        switch status {
+        case .downloaded:
+            HStack(spacing: 8) {
+                if workshop.records[item.id] != nil {
+                    Button("Open Wallpaper Settings…") { store.openWallpaperSettings() }
+                }
+                Button("Delete Download…", role: .destructive) {
+                    store.requestDelete([item.id])
+                }
+            }
+        case let .downloading(progress, done, total):
+            if total > 0 {
+                ProgressView(value: progress) {
+                    let doneText = ByteCountFormatter.string(fromByteCount: Int64(clamping: done), countStyle: .file)
+                    let totalText = ByteCountFormatter.string(fromByteCount: Int64(clamping: total), countStyle: .file)
+                    Text(verbatim: "\(doneText) / \(totalText)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Connecting to Steam…")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        case .failed, .available:
+            EmptyView()
         }
     }
 
@@ -1008,16 +1071,32 @@ private struct CatalogInspector: View {
     }
 }
 
-/// A Workshop wallpaper's preview, square as authors upload them.
+/// A Workshop wallpaper's animated preview, square as authors upload them.
+/// Clicking opens the large animated preview sheet.
 private struct CatalogPreview: View {
     let url: URL?
     let placeholder: String
+    var onEnlarge: () -> Void
 
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: NSImage?
+    @State private var animated: NSImage?
+    @State private var isPlayingAnimation = true
+    @State private var isHovered = false
+
+    private var shouldAnimate: Bool {
+        appearsActive && isPlayingAnimation
+    }
 
     var body: some View {
         ZStack {
-            if let image {
+            if let animated {
+                Rectangle()
+                    .fill(.black)
+                AnimatedImageView(image: animated, isAnimating: shouldAnimate)
+                    .aspectRatio(animated.pixelSize.width / max(animated.pixelSize.height, 1), contentMode: .fit)
+            } else if let image {
                 Rectangle()
                     .fill(.black)
                 Image(nsImage: image)
@@ -1034,11 +1113,65 @@ private struct CatalogPreview: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .clipShape(RoundedRectangle(cornerRadius: InspectorMetrics.previewRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: InspectorMetrics.previewRadius, style: .continuous)
+                .strokeBorder(.separator, lineWidth: 0.5)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if isHovered, url != nil {
+                HStack(spacing: 6) {
+                    if animated != nil {
+                        Button {
+                            isPlayingAnimation.toggle()
+                        } label: {
+                            Image(systemName: isPlayingAnimation ? "pause.fill" : "play.fill")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 24, height: 24)
+                                .background(.black.opacity(0.65), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isPlayingAnimation ? "Pause Preview Animation" : "Play Preview Animation")
+                        .help(isPlayingAnimation ? "Pause preview animation" : "Play preview animation")
+                    }
+                    Button(action: onEnlarge) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 24, height: 24)
+                            .background(.black.opacity(0.65), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open Large Preview")
+                    .help("Click to open large preview")
+                }
+                .padding(8)
+                .transition(.opacity)
+            }
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.15)) {
+                isHovered = hovering
+            }
+        }
+        .onTapGesture(perform: onEnlarge)
+        .help("Click to open large preview")
         .accessibilityLabel("Preview")
+        .accessibilityAddTraits(.isButton)
         .task(id: url) {
+            isPlayingAnimation = !reduceMotion
             image = ThumbnailCache.cached(url)
+            animated = PreviewImage.cachedRemoteAnimated(at: url)
+            guard let url else { return }
             if image == nil {
                 image = await ThumbnailCache.image(at: url)
+            }
+            guard !Task.isCancelled else { return }
+            if animated == nil {
+                let loaded = await PreviewImage.remoteAnimated(at: url)
+                guard !Task.isCancelled else { return }
+                animated = loaded
             }
         }
     }

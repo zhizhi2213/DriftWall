@@ -1,7 +1,8 @@
 import AppKit
 
-/// Draws the menu bar status icon: flowing aurora waves with a subtle starlight accent,
-/// rendered as a template image so macOS adapts it to light and dark menu bars.
+/// Draws the menu bar status icon ("Drift Prism" — Scheme E): a rounded geometric prism
+/// sliced by a transparent flowing wave cutout, rendered as a template image so macOS
+/// adapts it cleanly to light, dark, and translucent menu bars.
 @MainActor
 enum MenuBarIcon {
     static func image(updateBadge: Bool) -> NSImage {
@@ -13,33 +14,70 @@ enum MenuBarIcon {
 
     private enum Metrics {
         static let canvas: CGFloat = 18
-        static let strokeWidth: CGFloat = 1.65
-        static let sparkleRadius: CGFloat = 1.25
-        static let badgeRadius: CGFloat = 2.2
+        static let waveStrokeWidth: CGFloat = 1.85
+        static let badgeRadius: CGFloat = 2.0
     }
 
     private static func draw(badge: Bool) -> NSImage {
         let size = NSSize(width: Metrics.canvas, height: Metrics.canvas)
-        let image = NSImage(size: size, flipped: false) { _ in
+        let image = NSImage(size: size, flipped: true) { _ in
             NSColor.black.setFill()
             NSColor.black.setStroke()
 
-            drawWave(yOffset: 2.3)
-            drawWave(yOffset: -2.3)
+            // Solid rounded diamond prism.
+            let prism = NSBezierPath()
+            prism.move(to: NSPoint(x: 9.0, y: 1.8))
+            prism.curve(
+                to: NSPoint(x: 10.4, y: 2.4),
+                controlPoint1: NSPoint(x: 9.5, y: 1.8),
+                controlPoint2: NSPoint(x: 10.0, y: 2.0),
+            )
+            prism.line(to: NSPoint(x: 15.6, y: 7.6))
+            prism.curve(
+                to: NSPoint(x: 15.6, y: 10.4),
+                controlPoint1: NSPoint(x: 16.3, y: 8.3),
+                controlPoint2: NSPoint(x: 16.3, y: 9.7),
+            )
+            prism.line(to: NSPoint(x: 10.4, y: 15.6))
+            prism.curve(
+                to: NSPoint(x: 7.6, y: 15.6),
+                controlPoint1: NSPoint(x: 9.7, y: 16.3),
+                controlPoint2: NSPoint(x: 8.3, y: 16.3),
+            )
+            prism.line(to: NSPoint(x: 2.4, y: 10.4))
+            prism.curve(
+                to: NSPoint(x: 2.4, y: 7.6),
+                controlPoint1: NSPoint(x: 1.7, y: 9.7),
+                controlPoint2: NSPoint(x: 1.7, y: 8.3),
+            )
+            prism.line(to: NSPoint(x: 7.6, y: 2.4))
+            prism.curve(
+                to: NSPoint(x: 9.0, y: 1.8),
+                controlPoint1: NSPoint(x: 8.0, y: 2.0),
+                controlPoint2: NSPoint(x: 8.5, y: 1.8),
+            )
+            prism.close()
+            prism.fill()
 
-            // Starlight accent in upper-left negative space, keeping top-right open for badge.
-            let sparkle = NSBezierPath(ovalIn: NSRect(
-                x: 3.4 - Metrics.sparkleRadius,
-                y: 14.5 - Metrics.sparkleRadius,
-                width: Metrics.sparkleRadius * 2,
-                height: Metrics.sparkleRadius * 2,
-            ))
-            sparkle.fill()
+            // True negative-space flowing drift wave cutout.
+            NSGraphicsContext.current?.compositingOperation = .destinationOut
+            let wave = NSBezierPath()
+            wave.lineWidth = Metrics.waveStrokeWidth
+            wave.lineCapStyle = .round
+            wave.lineJoinStyle = .round
+            wave.move(to: NSPoint(x: 4.2, y: 10.2))
+            wave.curve(
+                to: NSPoint(x: 13.8, y: 7.8),
+                controlPoint1: NSPoint(x: 6.8, y: 6.8),
+                controlPoint2: NSPoint(x: 10.8, y: 11.4),
+            )
+            wave.stroke()
 
             if badge {
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
                 let badgePath = NSBezierPath(ovalIn: NSRect(
-                    x: 14.6 - Metrics.badgeRadius,
-                    y: 14.6 - Metrics.badgeRadius,
+                    x: 15.3 - Metrics.badgeRadius,
+                    y: 2.9 - Metrics.badgeRadius,
                     width: Metrics.badgeRadius * 2,
                     height: Metrics.badgeRadius * 2,
                 ))
@@ -49,19 +87,5 @@ enum MenuBarIcon {
         }
         image.isTemplate = true
         return image
-    }
-
-    private static func drawWave(yOffset: CGFloat) {
-        let path = NSBezierPath()
-        path.lineWidth = Metrics.strokeWidth
-        path.lineCapStyle = .round
-        path.lineJoinStyle = .round
-        path.move(to: NSPoint(x: 2.2, y: 8.2 + yOffset))
-        path.curve(
-            to: NSPoint(x: 15.8, y: 9.8 + yOffset),
-            controlPoint1: NSPoint(x: 6.4, y: 14.2 + yOffset),
-            controlPoint2: NSPoint(x: 11.4, y: 4.0 + yOffset),
-        )
-        path.stroke()
     }
 }

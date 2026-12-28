@@ -1,7 +1,7 @@
 import Foundation
 
 /// One wallpaper listed on the Steam Workshop.
-nonisolated struct CatalogItem: Identifiable, Hashable, Sendable {
+nonisolated struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
     /// Steam's `publishedfileid`.
     let id: String
     let title: String
@@ -44,7 +44,7 @@ nonisolated struct CatalogQuery: Hashable, Sendable {
 }
 
 /// One page of the Workshop listing.
-nonisolated struct CatalogPage: Sendable {
+nonisolated struct CatalogPage: Codable, Sendable {
     let items: [CatalogItem]
     /// The 1-based number of this page.
     let page: Int
@@ -325,7 +325,7 @@ private nonisolated struct BrowseData: Decodable {
     }
 }
 
-private nonisolated extension WorkshopKind {
+nonisolated extension WorkshopKind {
     /// The kind named by the first of the Scene, Video, Web and Application tags.
     init(catalogTags tags: [String]) {
         self = tags.lazy.compactMap { tag -> WorkshopKind? in

@@ -163,3 +163,130 @@ nonisolated enum SteamProto {
         }
     }
 }
+
+nonisolated struct SteamPublishedFile: Sendable, Equatable {
+    let id: UInt64
+    let result: Int32
+    let title: String
+    let appID: UInt32
+    let manifestID: UInt64
+    let fileURL: String?
+    let previewURL: URL?
+    let size: UInt64
+    let subscriptions: Int
+    let tags: [String]
+    let timeUpdated: Date?
+    let timeSubscribed: Date?
+
+    init(
+        id: UInt64,
+        result: Int32,
+        title: String,
+        appID: UInt32,
+        manifestID: UInt64,
+        fileURL: String?,
+        previewURL: URL? = nil,
+        size: UInt64,
+        subscriptions: Int = 0,
+        tags: [String] = [],
+        timeUpdated: Date?,
+        timeSubscribed: Date? = nil,
+    ) {
+        self.id = id
+        self.result = result
+        self.title = title
+        self.appID = appID
+        self.manifestID = manifestID
+        self.fileURL = fileURL
+        self.previewURL = previewURL
+        self.size = size
+        self.subscriptions = subscriptions
+        self.tags = tags
+        self.timeUpdated = timeUpdated
+        self.timeSubscribed = timeSubscribed
+    }
+}
+
+nonisolated struct SteamSubscribedPage: Sendable, Equatable {
+    let items: [SteamPublishedFile]
+    let total: Int
+}
+
+nonisolated extension SteamProto {
+    /// Encodes a `CPublishedFile_GetUserFiles_Request` for `PublishedFile.GetUserFiles#1`.
+    static func encodeUserFilesRequest(
+        steamID: UInt64,
+        appID: UInt32,
+        page: Int,
+        perPage: Int,
+        type: String = "mysubscriptions",
+    ) -> Data {
+        var request = Writer()
+        request.fixed64(1, steamID)
+        request.varint(2, UInt64(appID))
+        request.varint(4, UInt64(max(page, 1)))
+        request.varint(5, UInt64(max(perPage, 1)))
+        request.string(6, type)
+        request.string(7, "subscriptions")
+        request.bool(19, false) // return_vote_data
+        request.bool(20, true) // return_tags
+        request.bool(21, false) // return_kv_tags
+        request.bool(24, false) // return_short_description
+        return request.data
+    }
+
+    /// Encodes a `CPublishedFile_Subscribe_Request` or `CPublishedFile_Unsubscribe_Request`.
+    /// `listType = 1` targets the user's standard Workshop subscriptions list.
+    static func encodeSubscriptionRequest(
+        publishedFileID: UInt64,
+        appID: UInt32,
+        subscribe: Bool,
+        listType: UInt32 = 1,
+    ) -> Data {
+        var request = Writer()
+        request.varint(1, publishedFileID)
+        request.varint(2, UInt64(listType))
+        request.varint(3, UInt64(appID))
+        request.bool(4, false) // notify_client
+        if subscribe {
+            request.bool(5, false) // include_dependencies
+        }
+        return request.data
+    }
+
+    /// Parses a `CPublishedFile_GetUserFiles_Response`.
+    static func parseUserFilesResponse(_ response: Message) throws -> SteamSubscribedPage {
+        let total = Int(clamping: response.varint(1) ?? 0)
+        let items = try response.messages(3).compactMap { details -> SteamPublishedFile? in
+            let parsed = try parsePublishedFileDetails(details)
+            return parsed.id > 0 ? parsed : nil
+        }
+        return SteamSubscribedPage(items: items, total: max(total, items.count))
+    }
+
+    /// Parses a `PublishedFileDetails` message.
+    static func parsePublishedFileDetails(_ details: Message) throws -> SteamPublishedFile {
+        let id = details.varint(2) ?? 0
+        let updated = details.varint(20).flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
+        let subscribed = details.varint(56).flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
+        let previewURL = details.string(11).flatMap { $0.isEmpty ? nil : URL(string: $0) }
+        let tags = try details.messages(52).compactMap { tag -> String? in
+            guard let name = tag.string(1), !name.isEmpty else { return nil }
+            return name
+        }
+        return SteamPublishedFile(
+            id: id,
+            result: details.int32(1) ?? 2,
+            title: details.string(16) ?? "",
+            appID: UInt32(truncatingIfNeeded: details.varint(5) ?? 0),
+            manifestID: details.fixed64(14) ?? 0,
+            fileURL: details.string(10).flatMap { $0.isEmpty ? nil : $0 },
+            previewURL: previewURL,
+            size: details.varint(8) ?? 0,
+            subscriptions: Int(clamping: details.varint(36) ?? 0),
+            tags: tags,
+            timeUpdated: updated,
+            timeSubscribed: subscribed,
+        )
+    }
+}

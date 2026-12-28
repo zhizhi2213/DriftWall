@@ -40,10 +40,14 @@ struct VideoPreviewCard: View {
                 PairComparisonView(selection: pair, swapped: record.swapped)
                     .id(revision)
             } else if let thumbnail {
-                Color.black
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
+                Color.clear
+                    .overlay {
+                        Image(nsImage: thumbnail)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFill()
+                    }
+                    .clipped()
             } else {
                 placeholder
             }

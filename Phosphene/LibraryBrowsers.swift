@@ -1,66 +1,131 @@
 import AVFoundation
+import CryptoKit
+import ImageIO
+import Propofol
 import SwiftUI
 
 // MARK: - Thumbnails
 
 /// Thumbnails shared by every row and tile, so scrolling never decodes the same file
-/// twice. A file is decoded as a thumbnail of ``maxPixels`` a side, whatever size it
-/// claims, off the main actor.
+/// twice. Remote Workshop thumbnails are persisted as small JPEGs in Caches and
+/// deduplicated across concurrent callers so reopening or switching tabs is instant.
 nonisolated enum ThumbnailCache {
     static let maxPixels = 720
-    /// NSCache is thread-safe: filled from the decode pool, read on the main actor.
-    private nonisolated(unsafe) static let cache: NSCache<NSURL, NSImage> = {
+    /// Separate memory caches so local library reloads never wipe remote Workshop thumbnails.
+    private nonisolated(unsafe) static let localCache: NSCache<NSURL, NSImage> = {
+        let cache = NSCache<NSURL, NSImage>()
+        cache.countLimit = 200
+        return cache
+    }()
+
+    private nonisolated(unsafe) static let remoteCache: NSCache<NSURL, NSImage> = {
         let cache = NSCache<NSURL, NSImage>()
         cache.countLimit = 400
         return cache
     }()
 
+    private actor InFlight {
+        private var tasks: [URL: Task<NSImage?, Never>] = [:]
+
+        func run(for url: URL, work: @escaping @Sendable () async -> NSImage?) async -> NSImage? {
+            if let existing = tasks[url] {
+                return await existing.value
+            }
+            let task = Task<NSImage?, Never> { await work() }
+            tasks[url] = task
+            let result = await task.value
+            tasks[url] = nil
+            return result
+        }
+    }
+
+    private static let inFlight = InFlight()
+
+    private static let diskDirectory: URL = {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DriftWall/remote-thumbnails", isDirectory: true)
+        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        return base
+    }()
+
+    private static func diskURL(for url: URL) -> URL {
+        let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
+        let hex = digest.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        return diskDirectory.appendingPathComponent(hex + ".jpg")
+    }
+
     /// The thumbnail if it was decoded before, for a first draw without a wait.
     static func cached(_ url: URL?) -> NSImage? {
-        url.flatMap { unsafe cache.object(forKey: $0 as NSURL) }
+        guard let url else { return nil }
+        return url.isFileURL
+            ? unsafe localCache.object(forKey: url as NSURL)
+            : unsafe remoteCache.object(forKey: url as NSURL)
     }
 
     @concurrent
     static func image(at url: URL?) async -> NSImage? {
         guard let url else { return nil }
-        if let cached = unsafe cache.object(forKey: url as NSURL) {
-            return cached
+        if let hit = cached(url) {
+            return hit
         }
-        let decoded = if url.isFileURL {
-            PreviewImage.thumbnail(at: url, maxPixels: maxPixels)
-        } else {
-            await remoteThumbnail(at: url)
+        if url.isFileURL {
+            guard let decoded = PreviewImage.thumbnail(at: url, maxPixels: maxPixels) else { return nil }
+            unsafe localCache.setObject(decoded, forKey: url as NSURL)
+            return decoded
         }
-        guard let image = decoded else { return nil }
-        unsafe cache.setObject(image, forKey: url as NSURL)
-        return image
+        return await inFlight.run(for: url) {
+            if let hit = cached(url) { return hit }
+            let file = diskURL(for: url)
+            if FileManager.default.fileExists(atPath: file.path),
+               let fromDisk = PreviewImage.thumbnail(at: file, maxPixels: maxPixels) {
+                unsafe remoteCache.setObject(fromDisk, forKey: url as NSURL)
+                return fromDisk
+            }
+            if let animatedDisk = PreviewImage.cachedRemoteAnimatedDiskURL(for: url),
+               let fromAnimated = PreviewImage.thumbnail(at: animatedDisk, maxPixels: maxPixels) {
+                saveDiskThumbnail(fromAnimated, to: file)
+                unsafe remoteCache.setObject(fromAnimated, forKey: url as NSURL)
+                return fromAnimated
+            }
+            guard let decoded = await remoteThumbnail(at: url) else { return nil }
+            saveDiskThumbnail(decoded, to: file)
+            unsafe remoteCache.setObject(decoded, forKey: url as NSURL)
+            return decoded
+        }
     }
 
-    /// Fetches web images with nothing kept on disk and no cookies.
+    /// Shared HTTP/2 session with persistent connection pooling and no cookies.
     private static let remote: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 20
+        let configuration = URLSessionConfiguration.default
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.timeoutIntervalForRequest = 15
+        configuration.httpMaximumConnectionsPerHost = 6
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
         return URLSession(configuration: configuration)
     }()
 
     private enum Remote {
-        /// The bytes asked for first. A Workshop preview is often an animated GIF of a
-        /// megabyte whose first frame lies in its first tenth.
-        static let head = 192 * 1_024
+        /// First range probe: 64 KB holds the first frame of most Steam Workshop GIFs
+        /// at 1/3 the latency of a 192 KB pull.
+        static let fastHead = 64 * 1_024
+        static let fallbackHead = 192 * 1_024
     }
 
-    /// A still of a web image: from its first bytes when they hold a whole frame,
-    /// otherwise from the whole file.
+    /// A still of a web image: tries a compact 64 KB range first, widens to 192 KB if needed,
+    /// and only fetches the full file when a frame spans beyond 192 KB.
     private static func remoteThumbnail(at url: URL) async -> NSImage? {
-        var request = URLRequest(url: url)
-        request.setValue("bytes=0-\(Remote.head - 1)", forHTTPHeaderField: "Range")
-        if let (data, response) = try? await remote.data(for: request),
-           let status = (response as? HTTPURLResponse)?.statusCode {
-            if status == 200 {
-                return PreviewImage.thumbnail(of: data, maxPixels: maxPixels)
-            }
-            if status == 206, let image = PreviewImage.firstFrame(ofPartial: data, maxPixels: maxPixels) {
-                return image
+        for bytes in [Remote.fastHead, Remote.fallbackHead] {
+            var request = URLRequest(url: url)
+            request.setValue("bytes=0-\(bytes - 1)", forHTTPHeaderField: "Range")
+            if let (data, response) = try? await remote.data(for: request),
+               let status = (response as? HTTPURLResponse)?.statusCode {
+                if status == 200 {
+                    return PreviewImage.thumbnail(of: data, maxPixels: maxPixels)
+                }
+                if status == 206, let image = PreviewImage.firstFrame(ofPartial: data, maxPixels: maxPixels) {
+                    return image
+                }
             }
         }
         guard let (data, response) = try? await remote.data(from: url),
@@ -69,8 +134,21 @@ nonisolated enum ThumbnailCache {
         return PreviewImage.thumbnail(of: data, maxPixels: maxPixels)
     }
 
+    private static func saveDiskThumbnail(_ image: NSImage, to file: URL) {
+        guard let cg = unsafe image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let dest = CGImageDestinationCreateWithURL(file as CFURL, "public.jpeg" as CFString, 1, nil)
+        else { return }
+        CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+        CGImageDestinationFinalize(dest)
+    }
+
+    static func removeLocal() {
+        unsafe localCache.removeAllObjects()
+    }
+
     static func removeAll() {
-        unsafe cache.removeAllObjects()
+        unsafe localCache.removeAllObjects()
+        unsafe remoteCache.removeAllObjects()
     }
 }
 
@@ -184,12 +262,24 @@ struct VideoBrowser: View {
             } else {
                 nil
             }
+            let fpsText: String = {
+                let effective = row.entry.playbackFPS.map(Double.init) ?? row.fps
+                return effective > 0 ? "\(Int(effective.rounded())) fps" : ""
+            }()
+            let sizeText = ByteCountFormatter.string(fromByteCount: row.fileSize, countStyle: .file)
+            let subtitle = [row.resolutionLabel == "—" ? "" : row.resolutionLabel, fpsText]
+                .filter { !$0.isEmpty }
+                .joined(separator: " · ")
             return LibraryTileModel(
                 id: row.id, title: row.name,
                 image: row.isPair ? nil : VideoDeploymentService.thumbnailURL(for: row.id), imageFit: .fill,
                 video: row.isPair ? nil : VideoDeploymentService.videoURL(for: row.entry),
                 placeholderSymbol: "film", isDimmed: false, badge: badge,
                 help: row.isInUse ? String(localized: "In use as wallpaper") : "", isPair: row.isPair,
+                kindLabel: row.isPair ? String(localized: "Pair") : (row.resolutionLabel == "—" ? String(localized: "Video") : row.resolutionLabel),
+                sizeLabel: sizeText,
+                subtitle: subtitle.isEmpty ? String(localized: "Video") : subtitle,
+                trailingMeta: row.dateAdded.formatted(.dateTime.month(.twoDigits).day(.twoDigits)),
             )
         }
     }
@@ -351,9 +441,13 @@ struct WorkshopBrowser: View {
         }
         return LibraryTileModel(
             id: row.id, title: row.title,
-            image: thumbnail(of: row), imageFit: row.video == nil ? .actualSize : .fill,
+            image: thumbnail(of: row), imageFit: .fill,
             video: row.video.map(VideoDeploymentService.videoURL(for:)),
             placeholderSymbol: row.item.kind.symbol, isDimmed: row.status.isUnsupported, badge: badge, help: help,
+            kindLabel: row.kindName,
+            sizeLabel: row.size > 0 ? ByteCountFormatter.string(fromByteCount: row.size, countStyle: .file) : nil,
+            subtitle: row.statusName,
+            trailingMeta: row.modified > .distantPast ? row.modified.formatted(.dateTime.month(.twoDigits).day(.twoDigits)) : nil,
         )
     }
 
@@ -577,44 +671,51 @@ struct LibraryTile: View {
     let revision: Int
 
     @Environment(LibraryStore.self) private var store
+    @Environment(CatalogStore.self) private var catalog
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: NSImage?
+    @State private var animatedPreview: NSImage?
     @State private var isHovered = false
     @State private var preview: LoopingPlayer?
 
     private enum Metrics {
-        static let cornerRadius: CGFloat = 8
-        static let ringWidth: CGFloat = 3
-        /// The ring's outer edge from the thumbnail's: its width plus a 1-pt gap.
-        static let ringOutset: CGFloat = ringWidth + 1
         static let badgeSize: CGFloat = 20
-        static let badgeInset: CGFloat = 6
+        static let badgeInset: CGFloat = 8
         static let hoverDelay: Duration = .milliseconds(350)
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             thumbnail
-            Text(model.title)
-                .font(.callout)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .truncationMode(.middle)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .foregroundStyle(titleStyle)
-                .background(
-                    isSelected ? selectionStyle : AnyShapeStyle(.clear),
-                    in: RoundedRectangle(cornerRadius: 4, style: .continuous),
-                )
+            cardFooter
         }
         .frame(width: width, alignment: .top)
-        .contentShape(Rectangle())
+        .background(Theme.cardSurface, in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
+                .strokeBorder(
+                    isSelected
+                        ? selectionStyle
+                        : AnyShapeStyle(isHovered ? Theme.cardBorderStrong : Theme.cardBorder),
+                    lineWidth: isSelected ? 2 : 0.8,
+                )
+        }
+        .shadow(
+            color: isSelected
+                ? Color.accentColor.opacity(isEmphasized ? 0.22 : 0.08)
+                : Color.black.opacity(isHovered ? 0.14 : 0.05),
+            radius: isSelected ? 8 : (isHovered ? 10 : 4),
+            y: isHovered ? 4 : 2,
+        )
+        .contentShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .onHover { isHovered = $0 }
         .gesture(TapGesture(count: 2).onEnded { store.toggleQuickLook(model.id) })
         .simultaneousGesture(TapGesture().onEnded { store.click(model.id) })
         .contextMenu { LibraryItemMenu(clicked: model.id) }
         .help(model.help)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(model.title)
         .accessibilityValue(model.isPair ? Text("Light/Dark Pair") : Text(""))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -633,20 +734,195 @@ struct LibraryTile: View {
             guard !Task.isCancelled else { return }
             preview = LoopingPlayer(url: video)
         }
+        .task(id: isHovered && appearsActive && !reduceMotion && model.animatesRemotePreview ? model.image : nil) {
+            animatedPreview = nil
+            guard isHovered, appearsActive, !reduceMotion, model.animatesRemotePreview, let url = model.image else { return }
+            if let cached = PreviewImage.cachedRemoteAnimated(at: url) {
+                animatedPreview = cached
+                return
+            }
+            try? await Task.sleep(for: Metrics.hoverDelay)
+            guard !Task.isCancelled else { return }
+            let loaded = await PreviewImage.remoteAnimated(at: url)
+            guard !Task.isCancelled else { return }
+            animatedPreview = loaded
+        }
         .onDisappear {
             preview?.stop()
             preview = nil
+            animatedPreview = nil
         }
     }
 
-    private var titleStyle: AnyShapeStyle {
-        if isSelected {
-            return isEmphasized ? AnyShapeStyle(.white) : AnyShapeStyle(.primary)
+    private var cardFooter: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: model.title)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(model.isDimmed ? .secondary : .primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if model.subtitle != nil || model.trailingMeta != nil {
+                    HStack(spacing: 6) {
+                        if let subtitle = model.subtitle {
+                            Text(verbatim: subtitle)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        Spacer(minLength: 4)
+                        if let trailing = model.trailingMeta {
+                            Text(verbatim: trailing)
+                                .lineLimit(1)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                }
+            }
+
+            if model.actionState != .none {
+                Divider()
+                catalogActionRow
+            }
         }
-        return model.isDimmed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
     }
 
-    /// The ring and title fill: the accent in the key window, gray elsewhere, like a
+    private var catalogActionRow: some View {
+        let isSub = catalog.isSubscribed(model.id)
+        let isSubBusy = catalog.isUpdatingSubscription(model.id)
+        let showTextLabels = width >= 185
+        return HStack(spacing: 6) {
+            Button {
+                store.toggleQuickLook(model.id)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "eye")
+                        .font(.system(size: 11, weight: .medium))
+                    if showTextLabels {
+                        Text("Preview")
+                            .font(.caption.weight(.medium))
+                    }
+                }
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 26)
+                .background(Theme.pillFill, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Preview")
+            .help("Preview wallpaper")
+
+            Button {
+                catalog.toggleSubscription(id: model.id)
+            } label: {
+                Group {
+                    if isSubBusy {
+                        ProgressView()
+                            .controlSize(.mini)
+                    } else {
+                        Image(systemName: isSub ? "star.fill" : "star")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(isSub ? Color.yellow : Color.secondary)
+                    }
+                }
+                .frame(width: 28, height: 26)
+                .background(
+                    isSub ? Color.yellow.opacity(0.15) : Theme.pillFill,
+                    in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous),
+                )
+            }
+            .buttonStyle(.plain)
+            .disabled(isSubBusy)
+            .accessibilityLabel(isSub ? "Unsubscribe" : "Subscribe")
+            .help(isSub ? "Unsubscribe from this wallpaper" : "Subscribe on Steam Workshop")
+
+            catalogDownloadButton(showTextLabels: showTextLabels)
+        }
+    }
+
+    @ViewBuilder
+    private func catalogDownloadButton(showTextLabels: Bool) -> some View {
+        switch model.actionState {
+        case .downloaded:
+            Button {
+                store.reveal(downloadID: model.id)
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                    if showTextLabels {
+                        Text("Saved")
+                            .font(.caption.weight(.medium))
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, showTextLabels ? 8 : 7)
+                .frame(height: 26)
+                .background(Theme.pillFill, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show Downloaded Wallpaper")
+            .help("Show in All Wallpapers")
+        case let .downloading(progress):
+            Button {
+                catalog.cancel(model.id)
+            } label: {
+                HStack(spacing: 4) {
+                    if progress > 0 {
+                        Text(progress.formatted(.percent.precision(.fractionLength(0))))
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                    } else {
+                        ProgressView()
+                            .controlSize(.mini)
+                    }
+                }
+                .foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel Download")
+            .help("Downloading — click to cancel")
+        case .failed:
+            Button {
+                catalog.get(model.id)
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 26)
+                    .background(Color.red, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Retry Download")
+            .help("Download failed — click to retry")
+        case .available:
+            Button {
+                catalog.get(model.id)
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(Theme.onAccent)
+                .frame(width: 30, height: 26)
+                .background(Color.accentColor, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Download")
+            .help("Download wallpaper from Steam")
+        case .none:
+            EmptyView()
+        }
+    }
+
+    /// The selection border: the accent in the key window, gray elsewhere, like a
     /// table's selection.
     private var selectionStyle: AnyShapeStyle {
         isEmphasized
@@ -661,10 +937,15 @@ struct LibraryTile: View {
             } else if let image {
                 switch model.imageFit {
                 case .fill:
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFill()
+                    if let animatedPreview {
+                        AnimatedImageView(image: animatedPreview, isAnimating: appearsActive)
+                            .scaledToFill()
+                    } else {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFill()
+                    }
                 case .actualSize:
                     ActualSizeFrame(pixelSize: image.pixelSize) {
                         Image(nsImage: image)
@@ -674,10 +955,15 @@ struct LibraryTile: View {
                 case .fit:
                     Rectangle()
                         .fill(.black)
-                    Image(nsImage: image)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
+                    if let animatedPreview {
+                        AnimatedImageView(image: animatedPreview, isAnimating: appearsActive)
+                            .aspectRatio(animatedPreview.pixelSize.width / max(animatedPreview.pixelSize.height, 1), contentMode: .fit)
+                    } else {
+                        Image(nsImage: image)
+                            .resizable()
+                            .interpolation(.high)
+                            .scaledToFit()
+                    }
                 }
             } else {
                 Rectangle()
@@ -691,23 +977,46 @@ struct LibraryTile: View {
             }
         }
         .frame(width: width, height: (width / aspect).rounded())
+        .clipped()
         .unsupportedDimming(model.isDimmed)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Metrics.cornerRadius, style: .continuous)
-                .strokeBorder(.separator, lineWidth: 0.5)
+        .overlay(alignment: .bottomTrailing) {
+            if model.actionState == .none {
+                badge
+            }
         }
-        .overlay(alignment: .bottomTrailing) { badge }
+        .overlay(alignment: .topLeading) {
+            if let kindLabel = model.kindLabel {
+                Text(verbatim: kindLabel)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .padding(Metrics.badgeInset)
+                    .accessibilityHidden(true)
+            } else if model.isSubscribed {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.yellow)
+                    .frame(width: Metrics.badgeSize, height: Metrics.badgeSize)
+                    .background(.black.opacity(0.6), in: Circle())
+                    .padding(Metrics.badgeInset)
+                    .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if model.isPair {
                 pill { Image(.lightDarkPair) }
-            }
-        }
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: Metrics.cornerRadius + Metrics.ringOutset, style: .continuous)
-                    .strokeBorder(selectionStyle, lineWidth: Metrics.ringWidth)
-                    .padding(-Metrics.ringOutset)
+            } else if let sizeLabel = model.sizeLabel {
+                Text(verbatim: sizeLabel)
+                    .font(.caption2.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.95))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .padding(Metrics.badgeInset)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -807,7 +1116,7 @@ struct LibraryItemMenu: View {
             case .videos: videoItems(ids)
             case .downloads: downloadItems(ids)
             case .transfers: EmptyView()
-            case .catalog: catalogItems(ids)
+            case .catalog, .subscribed: catalogItems(ids)
             }
         }
     }
@@ -816,11 +1125,16 @@ struct LibraryItemMenu: View {
     private func catalogItems(_ ids: Set<String>) -> some View {
         if let id = ids.first {
             let downloaded = workshop.item(id) != nil
+            let subscribed = catalog.isSubscribed(id)
+            Button("Preview") { store.toggleQuickLook(id) }
+            Button(subscribed ? "Unsubscribe" : "Subscribe") { catalog.toggleSubscription(id: id) }
+                .disabled(catalog.isUpdatingSubscription(id))
+            Divider()
             if downloaded {
                 Button("Show in All Wallpapers") { store.reveal(downloadID: id) }
                 Button("Delete Download…", role: .destructive) { store.requestDelete([id]) }
             } else {
-                Button("Get") { catalog.get(id) }
+                Button("Download") { catalog.get(id) }
             }
             Button("Open Workshop Page") { workshop.openWorkshopPage(ofID: id) }
         }

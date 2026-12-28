@@ -1,3 +1,4 @@
+import Propofol
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -94,11 +95,10 @@ private struct CollectionDropTarget: ViewModifier {
                     store.collectionDropTarget = nil
                 }
             }
-            .foregroundStyle(isTargeted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-            .listRowBackground(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(.tint)
-                    .padding(.horizontal, 10)
+            .foregroundStyle(isTargeted ? AnyShapeStyle(Theme.onAccent) : AnyShapeStyle(.primary))
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.accentColor)
                     .opacity(isTargeted ? 1 : 0),
             )
     }

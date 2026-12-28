@@ -135,6 +135,38 @@ final class WorkshopDownloadService {
         }
     }
 
+    // MARK: - Subscribed Workshop items
+
+    func fetchSubscribedPage(page: Int, perPage: Int = 50) async throws -> (items: [CatalogItem], total: Int) {
+        let client = try await session.contentClient()
+        defer { session.release() }
+        let result = try await client.subscribedFiles(of: Self.wallpaperEngineAppID, page: page, perPage: perPage)
+        let items = result.items.compactMap { file -> CatalogItem? in
+            guard file.result == 1, file.id > 0 else { return nil }
+            let title = file.title.isEmpty ? String(localized: "Workshop #\(file.id)") : file.title
+            return CatalogItem(
+                id: String(file.id),
+                title: title,
+                preview: file.previewURL,
+                kind: WorkshopKind(catalogTags: file.tags),
+                fileSize: Int64(clamping: file.size),
+                subscriptions: file.subscriptions,
+                updated: file.timeUpdated ?? file.timeSubscribed ?? .distantPast,
+                tags: file.tags,
+            )
+        }
+        return (items, result.total)
+    }
+
+    func setSubscription(itemID: String, subscribed: Bool) async throws {
+        guard let numericID = UInt64(itemID), numericID > 0 else {
+            throw SteamContentClient.Failure.itemUnavailable(0, eresult: 8)
+        }
+        let client = try await session.contentClient()
+        defer { session.release() }
+        try await client.setSubscription(numericID, of: Self.wallpaperEngineAppID, subscribed: subscribed)
+    }
+
     // MARK: - Workshop item download
 
     func download(itemID: String, title: String? = nil, previewURL: URL? = nil, kind: WorkshopKind? = nil) {
