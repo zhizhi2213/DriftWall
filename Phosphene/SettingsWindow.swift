@@ -5,6 +5,7 @@ import SwiftUI
 /// wallpapers render, and whether this Mac is counted.
 struct PhospheneSettingsView: View {
     @Bindable var manager: PhospheneManager
+    @AppStorage("workshopHoverAnimatedPreviews") private var hoverAnimatedPreviews = true
 
     var body: some View {
         @Bindable var prefs = manager.prefsService
@@ -14,6 +15,10 @@ struct PhospheneSettingsView: View {
                 Toggle(isOn: $prefs.pauseWhenOccluded) {
                     Text("Pause When Hidden")
                     Text("Pause playback on displays fully covered by windows. Fullscreen apps and games always pause their display.")
+                }
+                Toggle(isOn: $hoverAnimatedPreviews) {
+                    Text("Animate Workshop Previews on Hover")
+                    Text("Play animated GIF previews when hovering over Workshop cards. Turn off to keep sharper still thumbnails.")
                 }
             }
 

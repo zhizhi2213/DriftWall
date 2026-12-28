@@ -23,13 +23,35 @@ struct CatalogBrowser: View {
     }
 
     var body: some View {
-        let visibleItems = catalog.filteredItems
         Group {
+            if let author = catalog.activeAuthor {
+                authorContent(author)
+            } else {
+                browseContent
+            }
+        }
+        .task {
+            catalog.loadIfNeeded()
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            catalog.loadSubscribedIfNeeded()
+        }
+        .task(id: store.search) {
+            guard catalog.activeAuthor == nil else { return }
+            try? await Task.sleep(for: Timing.searchPause)
+            guard !Task.isCancelled else { return }
+            catalog.search(for: store.search)
+        }
+    }
+
+    private var browseContent: some View {
+        let visibleItems = catalog.filteredItems
+        return Group {
             if !visibleItems.isEmpty {
                 LibraryGrid(tiles: tiles(for: visibleItems), selection: catalog.selection, tileAspect: 16 / 10) {
                     catalog.loadMore()
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+                .safeAreaInset(edge: .bottom, spacing: 0) { footer(phase: catalog.phase, retry: catalog.loadMore) }
             } else if !catalog.items.isEmpty, catalog.kindFilter != .all {
                 ContentUnavailableView {
                     Label("No \(catalog.kindFilter.label) Wallpapers Loaded", systemImage: "line.3.horizontal.decrease.circle")
@@ -52,17 +74,178 @@ struct CatalogBrowser: View {
                 }
             }
         }
-        .task {
-            catalog.loadIfNeeded()
-            try? await Task.sleep(for: .milliseconds(800))
-            guard !Task.isCancelled else { return }
-            catalog.loadSubscribedIfNeeded()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !catalog.followedCreators.isEmpty {
+                followedCreatorsBar
+            }
         }
-        .task(id: store.search) {
-            try? await Task.sleep(for: Timing.searchPause)
-            guard !Task.isCancelled else { return }
-            catalog.search(for: store.search)
+    }
+
+    private func authorContent(_ author: FollowedCreator) -> some View {
+        let visibleItems = catalog.filteredAuthorItems(matching: store.search)
+        return Group {
+            if !visibleItems.isEmpty {
+                LibraryGrid(tiles: tiles(for: visibleItems), selection: catalog.authorSelection, tileAspect: 16 / 10) {
+                    if store.search.isEmpty {
+                        catalog.loadMoreAuthor()
+                    }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) { footer(phase: catalog.authorPhase, retry: catalog.loadMoreAuthor) }
+            } else {
+                switch catalog.authorPhase {
+                case .failed:
+                    ContentUnavailableView {
+                        Label("Couldn’t Load Creator’s Wallpapers", systemImage: "wifi.exclamationmark")
+                    } description: {
+                        Text("Check your internet connection and try again.")
+                    } actions: {
+                        Button("Try Again") { catalog.loadMoreAuthor() }
+                            .buttonStyle(.borderedProminent)
+                        Button("Back to Workshop") { catalog.closeAuthor() }
+                    }
+                case .loaded:
+                    if !store.search.isEmpty {
+                        ContentUnavailableView.search(text: store.search)
+                    } else {
+                        ContentUnavailableView {
+                            Label("No Public Wallpapers", systemImage: "person.crop.square")
+                        } description: {
+                            Text("This creator has no public Wallpaper Engine items.")
+                        } actions: {
+                            Button("Back to Workshop") { catalog.closeAuthor() }
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                case .idle, .loading:
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            authorHeaderBar(author)
+        }
+    }
+
+    private var followedCreatorsBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                Label("Following", systemImage: "person.2.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.trailing, 2)
+
+                ForEach(catalog.followedCreators) { creator in
+                    Button {
+                        store.openAuthor(id: creator.id, name: creator.name)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.accentColor)
+                            Text(verbatim: creator.name)
+                                .font(.caption.weight(.medium))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Theme.cardSurface, in: Capsule())
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(Theme.cardBorder, lineWidth: 0.8)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("View Creator’s Wallpapers") {
+                            store.openAuthor(id: creator.id, name: creator.name)
+                        }
+                        Button("Open in Steam") {
+                            NSWorkspace.shared.open(creator.profileWorkshopURL)
+                        }
+                        Divider()
+                        Button("Unfollow Creator", role: .destructive) {
+                            catalog.unfollow(creatorID: creator.id)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+        }
+        .background(Theme.canvasBackground)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private func authorHeaderBar(_ author: FollowedCreator) -> some View {
+        let following = catalog.isFollowing(creatorID: author.id)
+        return HStack(spacing: 10) {
+            Button {
+                catalog.closeAuthor()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Back to Workshop")
+                        .font(.caption.weight(.medium))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Theme.pillFill, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 6) {
+                Image(systemName: "person.crop.circle.fill")
+                    .foregroundStyle(Color.accentColor)
+                Text(verbatim: author.name)
+                    .font(.callout.weight(.semibold))
+                    .lineLimit(1)
+                if catalog.authorTotal > 0 {
+                    Text("\(catalog.authorTotal) wallpapers")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Button {
+                catalog.toggleFollow(creatorID: author.id, name: author.name)
+            } label: {
+                Label(
+                    following ? "Following" : "Follow Creator",
+                    systemImage: following ? "checkmark" : "plus",
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(following ? Color.primary : Theme.onAccent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(
+                    following ? AnyShapeStyle(Theme.pillFill) : AnyShapeStyle(Color.accentColor),
+                    in: Capsule(),
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                NSWorkspace.shared.open(author.profileWorkshopURL)
+            } label: {
+                Image(systemName: "arrow.up.right.square")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .background(Theme.pillFill, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open Creator in Steam")
+            .help("Open creator’s Steam Workshop page")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .background(Theme.cardSurface)
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private func tiles(for items: [CatalogItem]) -> [LibraryTileModel] {
@@ -71,8 +254,8 @@ struct CatalogBrowser: View {
 
     /// Under the grid while a further page loads, or when it could not.
     @ViewBuilder
-    private var footer: some View {
-        switch catalog.phase {
+    private func footer(phase: CatalogStore.Phase, retry: @escaping () -> Void) -> some View {
+        switch phase {
         case .loading:
             ProgressView()
                 .controlSize(.small)
@@ -82,7 +265,7 @@ struct CatalogBrowser: View {
             HStack(spacing: 8) {
                 Text("Couldn’t load more wallpapers.")
                     .foregroundStyle(.secondary)
-                Button("Try Again") { catalog.loadMore() }
+                Button("Try Again") { retry() }
                     .buttonStyle(.link)
             }
             .font(.subheadline)
@@ -116,8 +299,10 @@ private func catalogTiles(
     let downloaded = Set(workshop.items.map(\.id))
     return items.map { item in
         let status = catalog.status(of: item.id, downloaded: downloaded)
+        let mediaInfo = workshop.videoInfo[item.id] ?? catalog.probedInfo(for: item.id)
+        let isUnsupported = mediaInfo?.isSupported == false || item.kind == .web || item.kind == .application
         let badge: LibraryTileModel.Badge? = switch status {
-        case .available: nil
+        case .available: isUnsupported ? .unsupported : nil
         case let .downloading(progress, _, _):
             progress > 0
                 ? .working(label: progress.formatted(.percent.precision(.fractionLength(0))), progress: progress)
@@ -126,10 +311,10 @@ private func catalogTiles(
         case .downloaded: .downloaded
         }
         let help = switch status {
-        case .available: ""
+        case .available: mediaInfo?.unsupportedReason ?? mediaInfo?.supportSummary ?? ""
         case .downloading: String(localized: "Downloading from Steam")
         case let .failed(reason): reason
-        case .downloaded: String(localized: "Downloaded")
+        case .downloaded: mediaInfo?.supportSummary ?? String(localized: "Downloaded")
         }
         let actionState: LibraryTileModel.ActionState = switch status {
         case .available: .available
@@ -140,7 +325,9 @@ private func catalogTiles(
         let sizeText = item.fileSize > 0
             ? ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file)
             : nil
-        let subsText: String = if item.subscriptions > 0 {
+        let subsText: String = if let mediaInfo, !mediaInfo.isSupported {
+            mediaInfo.supportSummary
+        } else if item.subscriptions > 0 {
             String(localized: "\(item.subscriptions.formatted(.number.notation(.compactName))) subscribers")
         } else {
             item.kind.name
@@ -150,10 +337,10 @@ private func catalogTiles(
             : nil
         return LibraryTileModel(
             id: item.id, title: item.title, image: item.preview, imageFit: .fill, video: nil,
-            placeholderSymbol: item.kind.symbol, isDimmed: false, badge: badge, help: help,
+            placeholderSymbol: item.kind.symbol, isDimmed: isUnsupported, badge: badge, help: help,
             animatesRemotePreview: true,
             isSubscribed: showSubscribedBadge && catalog.isSubscribed(item.id),
-            kindLabel: item.kind.name,
+            kindLabel: mediaInfo?.formatLabel ?? item.kind.name,
             sizeLabel: sizeText,
             subtitle: subsText,
             trailingMeta: dateText,
@@ -342,12 +529,24 @@ struct CatalogPreviewSheet: View {
                         .font(.headline)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                    let mediaInfo = workshop.videoInfo[item.id] ?? catalog.probedInfo(for: item.id)
                     HStack(spacing: 8) {
-                        Text(verbatim: item.kind.name)
+                        Text(verbatim: mediaInfo?.formatLabel ?? item.kind.name)
                             .font(.caption.weight(.medium))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
                             .background(.quaternary, in: Capsule())
+                        if let mediaInfo {
+                            Label(
+                                mediaInfo.supportSummary,
+                                systemImage: mediaInfo.isSupported ? "checkmark.circle.fill" : "nosign",
+                            )
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(mediaInfo.isSupported ? Color.green : Color.secondary)
+                        } else if catalog.remoteProbes[item.id] == .probing {
+                            ProgressView()
+                                .controlSize(.mini)
+                        }
                         if item.fileSize > 0 {
                             Text(ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file))
                                 .monospacedDigit()
@@ -366,6 +565,16 @@ struct CatalogPreviewSheet: View {
                 Spacer(minLength: 12)
 
                 HStack(spacing: 8) {
+                    if let creatorID = item.creatorID {
+                        Button {
+                            dismiss()
+                            store.openAuthor(id: creatorID)
+                        } label: {
+                            Label("More by Creator", systemImage: "person.crop.circle")
+                        }
+                        .buttonStyle(.bordered)
+                        .help("View all wallpapers by this creator")
+                    }
                     subscriptionButton
                     actionControls
                     Button {
@@ -393,6 +602,11 @@ struct CatalogPreviewSheet: View {
         .onKeyPress(.rightArrow) {
             store.stepCatalogPreview(by: 1)
             return .handled
+        }
+        .task(id: item.id) {
+            if workshop.videoInfo[item.id] == nil {
+                catalog.probeIfNeeded(itemID: item.id)
+            }
         }
         .task(id: item.preview) {
             isPlayingAnimation = !reduceMotion

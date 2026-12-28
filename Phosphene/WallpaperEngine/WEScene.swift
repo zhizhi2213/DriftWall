@@ -58,6 +58,9 @@ nonisolated struct WEScene {
         /// The layer shows what is already drawn beneath it (a fullscreen or compose
         /// layer), so its base is a copy of the scene rather than an image.
         var copiesBackground: Bool
+        /// True when a fullscreen/compose layer explicitly sets `copybackground: false`,
+        /// leaving its effect buffer empty instead of copying the scene beneath it.
+        var skipsBackgroundCopy = false
         var effects: [Effect]
     }
 
@@ -156,6 +159,7 @@ nonisolated struct WEScene {
               var base = pass(fromMaterial: materialPath, files: files)
         else { return nil }
         let copiesBackground = base.textures.first.flatMap(\.self)?.hasPrefix("_rt_FullFrameBuffer") ?? false
+        let skipsBackgroundCopy = copiesBackground && (object["copybackground"] as? Bool == false)
 
         var size = WEJSON.vector(object["size"], count: 2, default: [0, 0])
         if size == [0, 0] {
@@ -194,6 +198,7 @@ nonisolated struct WEScene {
             blendMode: WEJSON.int(object["colorBlendMode"], in: 0 ... 64, default: 0),
             base: base,
             copiesBackground: copiesBackground,
+            skipsBackgroundCopy: skipsBackgroundCopy,
             effects: effects,
         )
     }

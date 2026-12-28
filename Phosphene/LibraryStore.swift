@@ -171,6 +171,7 @@ final class LibraryStore {
             return WorkshopRow(
                 item: item, status: status, sourceLabel: labels[item.sourceID] ?? "",
                 video: workshop.records[item.id].flatMap { entriesByID[$0.entryID] },
+                videoInfo: workshop.videoInfo[item.id],
             )
         }
         .sorted(using: workshopSort)
@@ -368,6 +369,12 @@ final class LibraryStore {
         workshop.staged = [downloadID]
     }
 
+    func openAuthor(id: String, name: String? = nil) {
+        section = .catalog
+        search = ""
+        catalog.openAuthor(id: id, name: name)
+    }
+
     // MARK: - Selection
 
     private var orderedIDs: [String] {
@@ -375,7 +382,12 @@ final class LibraryStore {
         case .videos: videoRows.map(\.id)
         case .downloads: workshopRows.map(\.id)
         case .transfers: []
-        case .catalog: catalog.filteredItems.map(\.id)
+        case .catalog:
+            if catalog.activeAuthor != nil {
+                catalog.filteredAuthorItems(matching: search).map(\.id)
+            } else {
+                catalog.filteredItems.map(\.id)
+            }
         case .subscribed: catalog.filteredSubscribedItems(matching: search).map(\.id)
         }
     }
@@ -387,7 +399,7 @@ final class LibraryStore {
             case .videos: videoSelection
             case .downloads: workshop.staged
             case .transfers: []
-            case .catalog: catalog.selection
+            case .catalog: catalog.activeAuthor != nil ? catalog.authorSelection : catalog.selection
             case .subscribed: catalog.subscribedSelection
             }
         }
@@ -396,7 +408,12 @@ final class LibraryStore {
             case .videos: videoSelection = newValue
             case .downloads: workshop.staged = newValue
             case .transfers: break
-            case .catalog: catalog.selection = newValue
+            case .catalog:
+                if catalog.activeAuthor != nil {
+                    catalog.authorSelection = newValue
+                } else {
+                    catalog.selection = newValue
+                }
             case .subscribed: catalog.subscribedSelection = newValue
             }
         }
@@ -482,7 +499,8 @@ final class LibraryStore {
             guard let url = item.flatMap(quickLookURL(for:)) else { return }
             quickLookURLs = [url]
         case .catalog:
-            let item = id.flatMap { id in catalog.items.first { $0.id == id } } ?? catalog.selectedItem
+            let list = catalog.activeAuthor != nil ? catalog.filteredAuthorItems(matching: search) : catalog.filteredItems
+            let item = id.flatMap { id in list.first { $0.id == id } } ?? catalog.selectedItem
             previewingCatalogItem = item
             return
         case .subscribed:
@@ -517,7 +535,8 @@ final class LibraryStore {
 
     private var activeCatalogPreviewList: [CatalogItem] {
         switch section.content {
-        case .catalog: catalog.filteredItems
+        case .catalog:
+            catalog.activeAuthor != nil ? catalog.filteredAuthorItems(matching: search) : catalog.filteredItems
         case .subscribed: catalog.filteredSubscribedItems(matching: search)
         default: []
         }

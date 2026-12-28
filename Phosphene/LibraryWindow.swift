@@ -355,7 +355,7 @@ private struct LibraryToolbar: ToolbarContent {
                     }
                 }
                 .pickerStyle(.segmented)
-                .disabled(catalog.isSearching)
+                .disabled(catalog.isSearching || catalog.activeAuthor != nil)
                 .help("Sort the Workshop’s wallpapers")
             }
         } else if content == .subscribed {
@@ -589,7 +589,8 @@ private struct DashboardHeaderStrip: View {
     @Environment(WorkshopDownloadService.self) private var downloader
 
     private var showsKindFilter: Bool {
-        store.section.content == .catalog || store.section.content == .subscribed
+        (store.section.content == .catalog && catalog.activeAuthor == nil)
+            || store.section.content == .subscribed
     }
 
     var body: some View {

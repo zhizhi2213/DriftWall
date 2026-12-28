@@ -263,10 +263,8 @@ struct VideoBrowser: View {
             } else {
                 nil
             }
-            let fpsText: String = {
-                let effective = row.entry.playbackFPS.map(Double.init) ?? row.fps
-                return effective > 0 ? "\(Int(effective.rounded())) fps" : ""
-            }()
+            let effectiveFPS = row.entry.effectivePlaybackFPS
+            let fpsText = effectiveFPS > 0 ? "\(effectiveFPS) fps" : ""
             let sizeText = ByteCountFormatter.string(fromByteCount: row.fileSize, countStyle: .file)
             let subtitle = [row.resolutionLabel == "—" ? "" : row.resolutionLabel, fpsText]
                 .filter { !$0.isEmpty }
@@ -373,8 +371,8 @@ private enum ColumnWidth {
     static let duration: CGFloat = 76
     static let size: CGFloat = 80
     static let date: CGFloat = 92
-    static let status: CGFloat = 104
-    static let type: CGFloat = 84
+    static let status: CGFloat = 116
+    static let type: CGFloat = 108
     static let source: CGFloat = 120
 }
 
@@ -435,6 +433,7 @@ struct WorkshopBrowser: View {
             .working(label: progress.formatted(.percent.precision(.fractionLength(0))), progress: progress)
         }
         let help = switch row.status {
+        case .available: row.videoInfo?.supportSummary ?? String(localized: "Supported")
         case .made: String(localized: "In your library")
         case .queued: String(localized: "Waiting to be made")
         case .rendering: String(localized: "Making its video")
@@ -675,6 +674,7 @@ struct LibraryTile: View {
     @Environment(CatalogStore.self) private var catalog
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("workshopHoverAnimatedPreviews") private var hoverAnimatedPreviews = true
     @State private var image: NSImage?
     @State private var animatedPreview: NSImage?
     @State private var isHovered = false
@@ -735,9 +735,9 @@ struct LibraryTile: View {
             guard !Task.isCancelled else { return }
             preview = LoopingPlayer(url: video)
         }
-        .task(id: isHovered && appearsActive && !reduceMotion && model.animatesRemotePreview ? model.image : nil) {
+        .task(id: isHovered && appearsActive && !reduceMotion && hoverAnimatedPreviews && model.animatesRemotePreview ? model.image : nil) {
             animatedPreview = nil
-            guard isHovered, appearsActive, !reduceMotion, model.animatesRemotePreview, let url = model.image else { return }
+            guard isHovered, appearsActive, !reduceMotion, hoverAnimatedPreviews, model.animatesRemotePreview, let url = model.image else { return }
             if let cached = PreviewImage.cachedRemoteAnimated(at: url) {
                 animatedPreview = cached
                 return
@@ -1130,6 +1130,13 @@ struct LibraryItemMenu: View {
             Button("Preview") { store.toggleQuickLook(id) }
             Button(subscribed ? "Unsubscribe" : "Subscribe") { catalog.toggleSubscription(id: id) }
                 .disabled(catalog.isUpdatingSubscription(id))
+            if let creatorID = catalog.item(withID: id)?.creatorID {
+                let following = catalog.isFollowing(creatorID: creatorID)
+                Button("View Creator’s Wallpapers") { store.openAuthor(id: creatorID) }
+                Button(following ? "Unfollow Creator" : "Follow Creator") {
+                    catalog.toggleFollow(creatorID: creatorID)
+                }
+            }
             Divider()
             if downloaded {
                 Button("Show in All Wallpapers") { store.reveal(downloadID: id) }

@@ -16,11 +16,35 @@ nonisolated struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
     let updated: Date
     /// Steam's canonical `tag` values, in the listing's order.
     let tags: [String]
+    /// The author's SteamID64, when known from Steam's listing or details response.
+    var creatorID: String? = nil
 
     /// The item's page on the Steam Community site.
     var pageURL: URL {
         WorkshopCatalog.detailsPage.appending(queryItems: [URLQueryItem(name: "id", value: id)])
     }
+}
+
+/// A Steam Workshop author followed by the user inside DriftWall.
+nonisolated struct FollowedCreator: Identifiable, Hashable, Codable, Sendable {
+    /// SteamID64 string.
+    let id: String
+    var name: String
+    var addedAt: Date
+
+    var profileWorkshopURL: URL {
+        WorkshopCatalog.authorURL(creatorID: id, page: 1)
+    }
+}
+
+/// One page of a Steam Workshop author's published Wallpaper Engine items.
+nonisolated struct AuthorPage: Sendable {
+    let authorID: String
+    let authorName: String?
+    let items: [CatalogItem]
+    let page: Int
+    let pageCount: Int
+    let total: Int
 }
 
 /// The orders the Workshop listing can be browsed in.
@@ -126,6 +150,125 @@ nonisolated enum WorkshopCatalog {
             URLQueryItem(name: encode(name), value: encode(value))
         }
         return components.url!
+    }
+
+    /// Public profile Workshop URL listing one author's Wallpaper Engine wallpapers.
+    static func authorURL(creatorID: String, page: Int = 1) -> URL {
+        let safeID = creatorID.filter(\.isNumber)
+        var components = URLComponents(string: "https://steamcommunity.com/profiles/\(safeID)/myworkshopfiles/")!
+        components.queryItems = [
+            URLQueryItem(name: "appid", value: Constants.wallpaperEngineAppID),
+            URLQueryItem(name: "numperpage", value: "30"),
+            URLQueryItem(name: "p", value: String(max(page, 1))),
+        ]
+        return components.url!
+    }
+
+    /// Parses an author's public Workshop listing HTML (`myworkshopfiles`).
+    static func parseAuthorPage(_ html: Data, creatorID: String, page: Int = 1) throws(Failure) -> AuthorPage {
+        let text = String(decoding: html, as: UTF8.self)
+        guard !text.isEmpty else { throw .unreadable }
+
+        // Extract author display name from `<title>Steam Community :: <name> :: Workshop Items</title>`.
+        var authorName: String?
+        if let titleMatch = text.firstMatch(of: /<title>\s*Steam Community\s*::\s*(.*?)\s*::\s*Workshop Items\s*<\/title>/),
+           !titleMatch.output.1.isEmpty {
+            authorName = decodeHTMLEntities(String(titleMatch.output.1).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+
+        // Map publishedfileid -> clean preview URL from each workshopItem block.
+        var previewByID: [String: URL] = [:]
+        let itemPattern = /data-publishedfileid="(\d+)"[\s\S]{0,1200}?workshopItemPreviewImage[^"]*"\s+src="([^"]+)"/
+        for match in text.matches(of: itemPattern) {
+            let id = String(match.output.1)
+            let rawSrc = decodeHTMLEntities(String(match.output.2))
+            if let cleaned = stripImageQuery(rawSrc) {
+                previewByID[id] = cleaned
+            }
+        }
+
+        // Extract ordered items from `SharedFileBindMouseHover( "sharedfile_<id>", false, {json} )`.
+        struct HoverPayload: Decodable {
+            let id: String
+            let title: String?
+        }
+        var items: [CatalogItem] = []
+        var seen = Set<String>()
+        let hoverPattern = /SharedFileBindMouseHover\(\s*"sharedfile_\d+"\s*,\s*(?:true|false)\s*,\s*(\{[^\n]*?\})\s*\)\s*;/
+        let decoder = JSONDecoder()
+        for match in text.matches(of: hoverPattern) {
+            let json = String(match.output.1)
+            guard let payload = try? decoder.decode(HoverPayload.self, from: Data(json.utf8)),
+                  !payload.id.isEmpty, payload.id != "0",
+                  seen.insert(payload.id).inserted
+            else { continue }
+            let title = payload.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            items.append(CatalogItem(
+                id: payload.id,
+                title: title.isEmpty ? "Workshop #\(payload.id)" : title,
+                preview: previewByID[payload.id],
+                kind: .unknown,
+                fileSize: 0,
+                subscriptions: 0,
+                updated: Date(timeIntervalSince1970: 0),
+                tags: [],
+                creatorID: creatorID,
+            ))
+        }
+
+        // Extract total count from `Showing 1-30 of 45 entries`.
+        var total = items.count
+        if let pagingMatch = text.firstMatch(of: /workshopBrowsePagingInfo[^>]*>[^<]*\bof\s+([\d,]+)\s+entries/) {
+            let digits = String(pagingMatch.output.1).replacingOccurrences(of: ",", with: "")
+            if let parsed = Int(digits), parsed > 0 {
+                total = parsed
+            }
+        }
+        let currentPage = max(page, 1)
+        let pageCount = max(currentPage, (max(total, items.count) + 29) / 30)
+        return AuthorPage(
+            authorID: creatorID,
+            authorName: authorName,
+            items: items,
+            page: currentPage,
+            pageCount: pageCount,
+            total: max(total, items.count),
+        )
+    }
+
+    /// Fetches one page of a creator's published Wallpaper Engine wallpapers.
+    @concurrent
+    static func authorPage(
+        creatorID: String,
+        page: Int = 1,
+        load: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil,
+    ) async throws -> AuthorPage {
+        var request = URLRequest(url: authorURL(creatorID: creatorID, page: page), timeoutInterval: Constants.requestTimeout)
+        // Request English so Steam's `<title>` and `Showing X-Y of Z entries` format stay stable.
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")
+        let (data, response) = if let load {
+            try await load(request)
+        } else {
+            try await session.data(for: request)
+        }
+        guard let http = response as? HTTPURLResponse else { throw Failure.unreadable }
+        guard http.statusCode == 200 else { throw Failure.http(http.statusCode) }
+        return try parseAuthorPage(data, creatorID: creatorID, page: page)
+    }
+
+    private static func stripImageQuery(_ raw: String) -> URL? {
+        guard var components = URLComponents(string: raw) else { return URL(string: raw) }
+        components.query = nil
+        return components.url ?? URL(string: raw)
+    }
+
+    private static func decodeHTMLEntities(_ text: String) -> String {
+        text.replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&#39;", with: "'")
+            .replacingOccurrences(of: "&apos;", with: "'")
     }
 
     /// Reads one listing page out of the HTML Steam serves for it.
@@ -288,6 +431,7 @@ private nonisolated struct BrowseData: Decodable {
 
         private enum CodingKeys: String, CodingKey {
             case publishedfileid
+            case creator
             case title
             case previewURL = "preview_url"
             case fileSize = "file_size"
@@ -307,6 +451,8 @@ private nonisolated struct BrowseData: Decodable {
                 item = nil
                 return
             }
+            let rawCreator = container.lenient(.creator).map { String($0) }
+            let creatorID = rawCreator == "0" ? nil : rawCreator
             let tags = ((try? container.decodeIfPresent([Tag?].self, forKey: .tags)) ?? nil)?
                 .compactMap { $0?.tag } ?? []
             let preview = (try? container.decodeIfPresent(String.self, forKey: .previewURL))?
@@ -320,6 +466,7 @@ private nonisolated struct BrowseData: Decodable {
                 subscriptions: Int(clamping: max(container.lenient(.subscriptions) ?? 0, 0)),
                 updated: Date(timeIntervalSince1970: TimeInterval(container.lenient(.timeUpdated) ?? 0)),
                 tags: tags,
+                creatorID: creatorID,
             )
         }
     }

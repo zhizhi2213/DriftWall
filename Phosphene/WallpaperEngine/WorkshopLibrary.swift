@@ -39,6 +39,7 @@ final class WorkshopLibrary {
     private(set) var sources: [WorkshopSource] = []
     private(set) var items: [WorkshopItem] = []
     private(set) var assessments: [String: WorkshopAssessment] = [:]
+    private(set) var videoInfo: [String: WorkshopVideoInfo] = [:]
     private(set) var records: [String: (entryID: String, record: WorkshopRecord)] = [:]
     private(set) var isScanning = false
     private(set) var hasScanned = false
@@ -98,16 +99,12 @@ final class WorkshopLibrary {
     func refreshAndAutoAddVideo(id: String) {
         Task {
             let folders = manualFolders
-            var known: [String: (modified: Date, hasAssets: Bool, assessment: WorkshopAssessment)] = [:]
-            for item in items {
-                if let assessment = assessments[item.id] {
-                    known[item.id] = (item.modified, item.assets != nil, assessment)
-                }
-            }
-            let (sources, items, assessments) = await Self.scan(folders: folders, known: known)
-            self.sources = sources
-            self.items = items
-            self.assessments = assessments
+            let known = currentKnownCache()
+            let result = await Self.scan(folders: folders, known: known)
+            self.sources = result.sources
+            self.items = result.items
+            self.assessments = result.assessments
+            self.videoInfo = result.videoInfo
             records = VideoDeploymentService.workshopRecords()
             let existingIDs = Set(items.map(\.id))
             staged = staged.filter { existingIDs.contains($0) }
@@ -161,6 +158,35 @@ final class WorkshopLibrary {
 
     // MARK: - Scanning
 
+    private nonisolated struct KnownEntry: Sendable {
+        let modified: Date
+        let hasAssets: Bool
+        let assessment: WorkshopAssessment
+        let videoInfo: WorkshopVideoInfo?
+    }
+
+    private nonisolated struct ScanResult: Sendable {
+        let sources: [WorkshopSource]
+        let items: [WorkshopItem]
+        let assessments: [String: WorkshopAssessment]
+        let videoInfo: [String: WorkshopVideoInfo]
+    }
+
+    private func currentKnownCache() -> [String: KnownEntry] {
+        var known: [String: KnownEntry] = [:]
+        for item in items {
+            if let assessment = assessments[item.id] {
+                known[item.id] = KnownEntry(
+                    modified: item.modified,
+                    hasAssets: item.assets != nil,
+                    assessment: assessment,
+                    videoInfo: videoInfo[item.id],
+                )
+            }
+        }
+        return known
+    }
+
     /// Find sources and items off the main thread, then publish them.
     func refresh() {
         guard !isScanning else {
@@ -169,17 +195,13 @@ final class WorkshopLibrary {
         }
         isScanning = true
         let folders = manualFolders
-        var known: [String: (modified: Date, hasAssets: Bool, assessment: WorkshopAssessment)] = [:]
-        for item in items {
-            if let assessment = assessments[item.id] {
-                known[item.id] = (item.modified, item.assets != nil, assessment)
-            }
-        }
+        let known = currentKnownCache()
         Task {
-            let (sources, items, assessments) = await Self.scan(folders: folders, known: known)
-            self.sources = sources
-            self.items = items
-            self.assessments = assessments
+            let result = await Self.scan(folders: folders, known: known)
+            self.sources = result.sources
+            self.items = result.items
+            self.assessments = result.assessments
+            self.videoInfo = result.videoInfo
             records = VideoDeploymentService.workshopRecords()
             let existingIDs = Set(items.map(\.id))
             staged = staged.filter { existingIDs.contains($0) }
@@ -197,8 +219,8 @@ final class WorkshopLibrary {
     /// `known` keeps its assessment rather than having its scene parsed again.
     @concurrent
     private nonisolated static func scan(
-        folders: [URL], known: [String: (modified: Date, hasAssets: Bool, assessment: WorkshopAssessment)],
-    ) async -> ([WorkshopSource], [WorkshopItem], [String: WorkshopAssessment]) {
+        folders: [URL], known: [String: KnownEntry],
+    ) async -> ScanResult {
         let sources = WorkshopDiscovery.findSources(manualFolders: folders)
         var items: [WorkshopItem] = []
         var seen = Set<String>()
@@ -212,16 +234,23 @@ final class WorkshopLibrary {
         }
         items.sort { $0.modified > $1.modified }
         var assessments: [String: WorkshopAssessment] = [:]
+        var videoInfo: [String: WorkshopVideoInfo] = [:]
         for item in items {
             if let previous = known[item.id],
                previous.modified == item.modified,
                previous.hasAssets == (item.assets != nil) {
                 assessments[item.id] = previous.assessment
+                if let cachedInfo = previous.videoInfo {
+                    videoInfo[item.id] = cachedInfo
+                }
             } else {
                 assessments[item.id] = WorkshopDiscovery.assess(item)
+                if item.kind == .video, let info = await WorkshopDiscovery.inspectVideo(item) {
+                    videoInfo[item.id] = info
+                }
             }
         }
-        return (sources, items, assessments)
+        return ScanResult(sources: sources, items: items, assessments: assessments, videoInfo: videoInfo)
     }
 
     /// Rescan when Steam adds or removes a download.
@@ -290,6 +319,7 @@ final class WorkshopLibrary {
         try WorkshopDiscovery.removeDownload(item)
         items.removeAll { $0.id == item.id }
         assessments.removeValue(forKey: item.id)
+        videoInfo.removeValue(forKey: item.id)
         staged.remove(item.id)
         failures.removeValue(forKey: item.id)
     }
@@ -344,15 +374,28 @@ final class WorkshopLibrary {
         }
 
         // One file name per item: the library refuses a second file of the same name.
+        let isWebMVideo = item.kind == .video && item.mainFile?.pathExtension.lowercased() == "webm"
+        let outputExtension = if item.kind == .video {
+            isWebMVideo ? "mov" : (item.mainFile?.pathExtension ?? "mp4")
+        } else {
+            "mov"
+        }
         let output = FileManager.default.temporaryDirectory
-            .appendingPathComponent("wallpaper-engine-\(item.fileStem).\(item.kind == .video ? item.mainFile?.pathExtension ?? "mp4" : "mov")")
+            .appendingPathComponent("wallpaper-engine-\(item.fileStem).\(outputExtension)")
         defer { try? FileManager.default.removeItem(at: output) }
         let record: WorkshopRecord
         switch item.kind {
         case .video:
             guard let source = item.mainFile else { throw WEError.missing(item.file) }
-            phase = String(localized: "Adding")
-            try await Self.copy(source, to: output)
+            if isWebMVideo {
+                phase = String(localized: "Converting")
+                try await WebMTranscoder.transcodeToHEVC(source: source, to: output) { [weak self] fraction in
+                    self?.progress = fraction
+                }
+            } else {
+                phase = String(localized: "Adding")
+                try await Self.copy(source, to: output)
+            }
             record = WorkshopRecord(
                 publishedFileID: item.id, sourceModified: item.modified, renderedAt: .now, settings: nil,
                 loopDuration: 0, seamless: true, omissions: [],

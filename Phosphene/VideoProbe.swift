@@ -8,8 +8,50 @@ nonisolated struct VideoProbe {
     var duration: Double?
     var isHDR: Bool?
 
+    private static let registerSupplementalDecodersOnce: Void = {
+        VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
+    }()
+
+    /// Enables Apple's supplemental VP9 decoder for the current process so AVFoundation and
+    /// VideoToolbox can probe, decode, and play VP9 streams in MP4/MOV/WebM containers.
+    static func registerSupplementalDecoders() {
+        _ = registerSupplementalDecodersOnce
+    }
+
+    struct CodecInfo: Equatable, Sendable {
+        let label: String
+        let isHardwareDecoded: Bool
+    }
+
+    @concurrent
+    static func inspectCodec(_ url: URL) async -> CodecInfo? {
+        registerSupplementalDecoders()
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let description = try? await track.load(.formatDescriptions).first
+        else { return nil }
+        let code = CMFormatDescriptionGetMediaSubType(description)
+        let label = switch code {
+        case kCMVideoCodecType_HEVC: "HEVC"
+        case kCMVideoCodecType_H264: "H.264"
+        case kCMVideoCodecType_VP9: "VP9"
+        case kCMVideoCodecType_AV1: "AV1"
+        default: fourCharacterCode(code)
+        }
+        let isHardwareDecoded = code == kCMVideoCodecType_VP9
+            ? isSupportedVP9(description)
+            : VTIsHardwareDecodeSupported(code)
+        return CodecInfo(label: label, isHardwareDecoded: isHardwareDecoded)
+    }
+
+    private static func fourCharacterCode(_ code: FourCharCode) -> String {
+        let bytes = [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }
+        return String(bytes: bytes, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? "—"
+    }
+
     @concurrent
     static func inspect(_ url: URL) async -> Self {
+        registerSupplementalDecoders()
         let asset = AVURLAsset(url: url)
         guard let tracks = try? await asset.loadTracks(withMediaType: .video),
               let track = tracks.first else { return Self() }
@@ -75,6 +117,21 @@ nonisolated struct VideoProbe {
     static func isH264High8(_ format: CMFormatDescription) -> Bool {
         guard let config = sampleDescriptionAtoms(format)["avcC"] as? Data, config.count >= 4 else { return false }
         return config[1] == 100 // AVC High profile (8-bit)
+    }
+
+    /// True when the VP9 track uses a 4:2:0 profile (Profile 0 8-bit or Profile 2 10-bit)
+    /// that Apple's VideoToolbox VP9 decoder supports in hardware.
+    static func isSupportedVP9(_ format: CMFormatDescription) -> Bool {
+        registerSupplementalDecoders()
+        guard format.mediaSubType.rawValue == kCMVideoCodecType_VP9,
+              VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9),
+              let record = sampleDescriptionAtoms(format)["vpcC"] as? Data,
+              record.count >= 12,
+              record[0] == 1 else { return false }
+        let profile = record[4]
+        let depth = record[6] >> 4
+        let chroma = (record[6] >> 1) & 0x07
+        return chroma <= 1 && ((profile == 0 && depth == 8) || (profile == 2 && depth == 10))
     }
 
     static func hdrFormat(_ format: CMFormatDescription) -> HDRFormat? {

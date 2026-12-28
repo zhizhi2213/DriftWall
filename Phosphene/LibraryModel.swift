@@ -153,6 +153,8 @@ nonisolated struct WorkshopRow: Identifiable, Sendable {
     let sourceLabel: String
     /// The library video made from the download, once there is one.
     let video: VideoDeploymentService.EntryInfo?
+    /// Probed container/codec and compatibility info for video downloads.
+    let videoInfo: WorkshopVideoInfo?
 
     var id: String {
         item.id
@@ -163,12 +165,12 @@ nonisolated struct WorkshopRow: Identifiable, Sendable {
     }
 
     var kindName: String {
-        item.kind.name
+        videoInfo?.formatLabel ?? item.kind.name
     }
 
     var statusName: String {
         switch status {
-        case .available: String(localized: "Not Made")
+        case .available: String(localized: "Supported · Not Made")
         case .queued: String(localized: "Waiting")
         case let .rendering(progress, _):
             String(localized: "Making \(progress.formatted(.percent.precision(.fractionLength(0))))")

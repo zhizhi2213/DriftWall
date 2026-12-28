@@ -14,19 +14,27 @@ enum VideoDeploymentService {
     /// The library folder holding one subfolder per video (media + metadata + thumbnail).
     static let videosFolderURL = extensionDocsURL.appendingPathComponent("videos", isDirectory: true)
 
-    /// Media types accepted by the library chooser and drag-and-drop: videos plus JPG/PNG/HEIC still images.
+    /// Media types accepted by the library chooser and drag-and-drop: videos (including WebM) plus JPG/PNG/HEIC still images.
     nonisolated static let supportedImageTypes: [UTType] = [.jpeg, .png, .heic]
-    nonisolated static let supportedMediaTypes: [UTType] = [
-        .movie, .video, .mpeg4Movie, .quickTimeMovie, .jpeg, .png, .heic,
-    ]
+    nonisolated static let supportedMediaTypes: [UTType] = {
+        var types: [UTType] = [.movie, .video, .mpeg4Movie, .quickTimeMovie, .jpeg, .png, .heic]
+        if let webm = UTType(filenameExtension: "webm") {
+            types.append(webm)
+        }
+        return types
+    }()
 
     nonisolated static func isStaticImage(_ url: URL) -> Bool {
         guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
         return supportedImageTypes.contains { type.conforms(to: $0) }
     }
 
-    /// Copy a video file (or wrap a JPG/PNG/HEIC image into a tiny 2-frame HEVC `.mov`)
-    /// into the extension's VideoLibrary folder structure.
+    nonisolated static func isWebMVideo(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "webm"
+    }
+
+    /// Copy a video file (transcoding `.webm` to HEVC `.mov`, or wrapping a JPG/PNG/HEIC image
+    /// into a tiny 2-frame HEVC `.mov`) into the extension's VideoLibrary folder structure.
     /// Creates `Documents/videos/<uuid>/video.<ext>` + metadata.json.
     /// Probes the video with AVFoundation to populate resolution, fps, and duration.
     /// Skips deployment if a video with the same filename already exists.
@@ -38,7 +46,9 @@ enum VideoDeploymentService {
         let fileManager = FileManager.default
         let videosDir = videosFolderURL
         let isImage = isStaticImage(url)
-        let targetFilename = isImage ? "\(url.deletingPathExtension().lastPathComponent).mov" : url.lastPathComponent
+        let isWebM = isWebMVideo(url)
+        let needsTranscode = isImage || isWebM
+        let targetFilename = needsTranscode ? "\(url.deletingPathExtension().lastPathComponent).mov" : url.lastPathComponent
 
         // Dedup: skip if an entry with the same filename already exists in the library
         if listEntries().contains(where: { $0.filename == targetFilename }) {
@@ -58,6 +68,10 @@ enum VideoDeploymentService {
                 let encoded = dir.appendingPathComponent(".encoded-still.mov")
                 try await encodeStillImageToVideo(from: url, to: encoded)
                 mediaSourceURL = encoded
+            } else if isWebM {
+                let transcoded = dir.appendingPathComponent(".transcoded-webm.mov")
+                try await WebMTranscoder.transcodeToHEVC(source: url, to: transcoded)
+                mediaSourceURL = transcoded
             } else {
                 mediaSourceURL = url
             }
@@ -68,7 +82,7 @@ enum VideoDeploymentService {
                 name: name ?? VideoDisplayName.pretty(from: url.deletingPathExtension().lastPathComponent),
                 filename: targetFilename,
             )
-            if isImage {
+            if needsTranscode {
                 try? fileManager.removeItem(at: mediaSourceURL)
             }
 
@@ -599,6 +613,16 @@ enum VideoDeploymentService {
         var variants: [VideoVariant]?
         /// Per-video max playback FPS: `nil` uses default (30), `0` means uncapped (source rate).
         var playbackFPS: Int?
+
+        /// Effective playback frame rate applied by the extension (`0` if source rate is unknown).
+        var effectivePlaybackFPS: Int {
+            let source = Int(fps.rounded())
+            guard source > 0 else { return 0 }
+            if let cap = playbackFPS {
+                return cap > 0 ? min(cap, source) : source
+            }
+            return min(source, Self.defaultMaxPlaybackFPS)
+        }
     }
 
     /// List all valid video entries in the extension container.

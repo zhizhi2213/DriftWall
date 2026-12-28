@@ -7,6 +7,8 @@ struct MenuBarPopoverView: View {
     var openLibrary: () -> Void = {}
     var openSettings: () -> Void = {}
     @State private var selectedIndex = 0
+    @State private var activeFPS: Int = 0
+    @State private var libraryRevision = 0
 
     private var prefsService: WallpaperPrefsService {
         manager.prefsService
@@ -33,6 +35,17 @@ struct MenuBarPopoverView: View {
         .onChange(of: prefsService.selections.count) {
             selectedIndex = min(selectedIndex, max(0, prefsService.selections.count - 1))
         }
+        .task(id: "\(currentSelection?.videoID ?? ""):\(libraryRevision)") {
+            activeFPS = resolvedFPS(for: currentSelection?.videoID)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: VideoDeploymentService.libraryChangedNotification)) { _ in
+            libraryRevision += 1
+        }
+    }
+
+    private func resolvedFPS(for videoID: String?) -> Int {
+        guard let videoID else { return 0 }
+        return VideoDeploymentService.listEntries().first { $0.id == videoID }?.effectivePlaybackFPS ?? 0
     }
 
     // MARK: - Header
@@ -61,6 +74,7 @@ struct MenuBarPopoverView: View {
                         .frame(width: 6, height: 6)
                     Text(verbatim: status.label)
                         .font(.caption2.weight(.medium))
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -164,6 +178,9 @@ struct MenuBarPopoverView: View {
         }
         if prefsService.pausedDisplays.contains(selection.displayID) || prefsService.userPaused {
             return (String(localized: "Paused"), .secondary)
+        }
+        if activeFPS > 0 {
+            return ("\(String(localized: "Playing")) · \(activeFPS) fps", .green)
         }
         return (String(localized: "Playing"), .green)
     }

@@ -77,6 +77,7 @@ struct WorkshopCatalogTests {
 
         let first = try #require(page.items.first)
         #expect(first.title == "鸣潮 绮丽幻梦·西格莉卡 by b站 炑月烟火")
+        #expect(first.creatorID == "76561198612466080")
         #expect(first.kind == .video)
         #expect(first.fileSize == 46_646_108)
         #expect(first.subscriptions == 933)
@@ -217,6 +218,274 @@ struct WorkshopCatalogTests {
 
         DiskCacheMaintenance.clearDirectory(dir)
         #expect(DiskCacheMaintenance.directoryBytes(at: dir) == 0)
+    }
+
+    @Test
+    func `author workshop page parses creator name, items, clean preview URLs, and paging`() throws {
+        let html = #"""
+        <html><head><title>Steam Community :: 炑月烟火 :: Workshop Items</title></head><body>
+        <div class="workshopBrowsePagingInfo">Showing 1-30 of 45 entries</div>
+        <div class="workshopItem">
+          <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3863376463" data-publishedfileid="3863376463">
+            <img class="workshopItemPreviewImage " src="https://images.steamusercontent.com/ugc/11348684357035423524/8094FE0BB/?imw=200&amp;imh=200">
+          </a>
+        </div>
+        <script>
+          SharedFileBindMouseHover( "sharedfile_3863376463", false, {"id":"3863376463","title":"\u81f3\u65b0\u6d77\u5cb8","appid":431960} );
+        </script>
+        </body></html>
+        """#
+        let page = try WorkshopCatalog.parseAuthorPage(Data(html.utf8), creatorID: "76561198612466080", page: 1)
+        #expect(page.authorID == "76561198612466080")
+        #expect(page.authorName == "炑月烟火")
+        #expect(page.total == 45)
+        #expect(page.pageCount == 2)
+        let first = try #require(page.items.first)
+        #expect(first.id == "3863376463")
+        #expect(first.title == "至新海岸")
+        #expect(first.creatorID == "76561198612466080")
+        #expect(first.preview?.absoluteString == "https://images.steamusercontent.com/ugc/11348684357035423524/8094FE0BB/")
+    }
+
+    @Test
+    func `webm container inspects VP9 track, reads frames, builds vpcC, and assesses as ready`() async throws {
+        // Minimal valid VP9 keyframe header (profile 0, 8-bit, BT.709, 4:2:0, studio range):
+        // Byte 0: frame_marker(10)=2, profile_low(0), profile_high(0), show_existing(0), frame_type(0), show_frame(1), error_resilient(0) => 0x82
+        // Bytes 1..3: VP9 sync code 0x49 0x83 0x42
+        // Byte 4: color_space=2 (BT.709 = 010), color_range=0 (studio), padding => 0x40
+        let vp9Keyframe = Data([0x82, 0x49, 0x83, 0x42, 0x40, 0x00, 0x00])
+        let webmData = Self.makeMinimalWebM(
+            codecID: "V_VP9",
+            width: 1_920,
+            height: 1_080,
+            frames: [
+                (ptsMS: 0, keyframe: true, payload: vp9Keyframe),
+                (ptsMS: 33, keyframe: false, payload: Data([0x86, 0x01, 0x02, 0x03])),
+            ],
+        )
+
+        let track = try WebMContainer.inspect(data: webmData)
+        #expect(track.trackNumber == 1)
+        #expect(track.codec == .vp9)
+        #expect(track.width == 1_920)
+        #expect(track.height == 1_080)
+        #expect(track.timecodeScale == 1_000_000)
+
+        let frames = try WebMContainer.readFrames(from: webmData, track: track)
+        #expect(frames.count == 2)
+        #expect(frames[0].isKeyframe)
+        #expect(frames[0].ptsNanoseconds == 0)
+        #expect(frames[0].data == vp9Keyframe)
+        #expect(!frames[1].isKeyframe)
+        #expect(frames[1].ptsNanoseconds == 33_000_000)
+
+        let vpcc = WebMContainer.buildVP9CodecConfig(track: track, firstKeyframe: vp9Keyframe)
+        #expect(vpcc.count == 12)
+        #expect(vpcc[0] == 1) // version 1
+        #expect(vpcc[4] == 0) // profile 0
+        #expect((vpcc[6] >> 4) == 8) // 8-bit
+        #expect(((vpcc[6] >> 1) & 0x07) == 1) // 4:2:0
+        #expect(vpcc[7] == 1) // BT.709 primaries
+        #expect(vpcc[8] == 1) // BT.709 transfer
+        #expect(vpcc[9] == 1) // BT.709 matrix
+
+        // Write a temporary Workshop item folder and verify WorkshopDiscovery.assess marks VP9 WebM as ready.
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("driftwall-webm-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let videoURL = dir.appendingPathComponent("loop.webm")
+        try webmData.write(to: videoURL)
+        let item = WorkshopItem(
+            id: "999999",
+            folder: dir,
+            title: "VP9 Loop",
+            kind: .video,
+            file: "loop.webm",
+            mainFile: videoURL,
+            preview: nil,
+            contentRating: nil,
+            modified: .now,
+            sizeOnDisk: Int64(webmData.count),
+            sourceID: dir.path,
+            assets: nil,
+        )
+        let assessment = WorkshopDiscovery.assess(item)
+        let videoInfo = await WorkshopDiscovery.inspectVideo(item)
+        #expect(videoInfo?.formatLabel == "WebM · VP9")
+        if WebMContainer.canTranscode(track) {
+            #expect(assessment == .ready)
+            #expect(videoInfo?.isSupported == true)
+        } else {
+            #expect(!assessment.isRenderable)
+            #expect(videoInfo?.isSupported == false)
+        }
+    }
+
+    @Test
+    func `webm vpcc detects 10-bit profile 2 HDR VP9 keyframes`() {
+        // Byte 0: frame_marker(10)=2, profile_low(0), profile_high(1), show_existing(0), frame_type(0), show_frame(1), error_resilient(0) => 0x92
+        // Bytes 1..3: sync 0x49 0x83 0x42
+        // Byte 4: ten_or_twelve_bit(0 = 10-bit), color_space(101 = BT.2020), color_range(0 = studio), pad => 0b0_101_0_000 = 0x50
+        let vp9HDRKeyframe = Data([0x92, 0x49, 0x83, 0x42, 0x50, 0x00])
+        let track = WebMTrackInfo(
+            trackNumber: 1,
+            codec: .vp9,
+            width: 3_840,
+            height: 2_160,
+            timecodeScale: 1_000_000,
+            defaultDuration: 16_666_667,
+            durationSeconds: 10,
+            codecPrivate: nil,
+            color: WebMColorInfo(matrixCoefficients: 9, bitsPerChannel: 10, range: 1, transferCharacteristics: 16, primaries: 9),
+        )
+        let vpcc = WebMContainer.buildVP9CodecConfig(track: track, firstKeyframe: vp9HDRKeyframe)
+        #expect(vpcc.count == 12)
+        #expect(vpcc[4] == 2) // profile 2
+        #expect((vpcc[6] >> 4) == 10) // 10-bit
+        #expect(vpcc[7] == 9) // BT.2020 primaries
+        #expect(vpcc[8] == 16) // SMPTE ST 2084 PQ
+        #expect(vpcc[9] == 9) // BT.2020 matrix
+    }
+
+    @Test
+    func `remote manifest inspection identifies WebM VP9, WebM VP8, MP4, and Scene`() throws {
+        func makeManifest(files: [(path: String, size: UInt64)]) throws -> SteamDepotManifest {
+            var payload = SteamProto.Writer()
+            for file in files {
+                var entry = SteamProto.Writer()
+                entry.string(1, file.path)
+                entry.varint(2, file.size)
+                entry.varint(3, 0)
+                payload.message(1, entry)
+            }
+            var metadata = SteamProto.Writer()
+            metadata.varint(1, 431_960)
+            metadata.varint(2, 12_345)
+            metadata.bool(4, false)
+
+            var raw = Data()
+            func appendSection(_ magic: UInt32, _ body: Data) {
+                withUnsafeBytes(of: magic.littleEndian) { unsafe raw.append(contentsOf: $0) }
+                withUnsafeBytes(of: UInt32(body.count).littleEndian) { unsafe raw.append(contentsOf: $0) }
+                raw.append(body)
+            }
+            appendSection(SteamDepotManifest.payloadMagic, payload.data)
+            appendSection(SteamDepotManifest.metadataMagic, metadata.data)
+            withUnsafeBytes(of: SteamDepotManifest.endMagic.littleEndian) { unsafe raw.append(contentsOf: $0) }
+            return try SteamDepotManifest(raw)
+        }
+
+        // 1. WebM VP9 remote manifest + first chunk
+        let webmManifest = try makeManifest(files: [
+            ("project.json", 512),
+            ("preview.gif", 400_000),
+            ("loop.webm", 25_000_000),
+        ])
+        let vp9Chunk = Self.makeMinimalWebM(
+            codecID: "V_VP9",
+            width: 1_920,
+            height: 1_080,
+            frames: [(ptsMS: 0, keyframe: true, payload: Data([0x82, 0x49, 0x83, 0x42, 0x40, 0x00]))],
+        )
+        let vp9Info = try #require(WorkshopDiscovery.inspectRemoteMedia(manifest: webmManifest, firstWebMChunk: vp9Chunk))
+        #expect(vp9Info.formatLabel == "WebM · VP9")
+        #expect(vp9Info.isSupported == WebMContainer.canTranscode(try WebMContainer.inspect(data: vp9Chunk)))
+
+        // 2. WebM VP8 remote manifest + first chunk
+        let vp8Chunk = Self.makeMinimalWebM(
+            codecID: "V_VP8",
+            width: 1_280,
+            height: 720,
+            frames: [(ptsMS: 0, keyframe: true, payload: Data([0x10, 0x00, 0x00, 0x9D, 0x01, 0x2A]))],
+        )
+        let vp8Info = try #require(WorkshopDiscovery.inspectRemoteMedia(manifest: webmManifest, firstWebMChunk: vp8Chunk))
+        #expect(vp8Info.formatLabel == "WebM · VP8")
+        #expect(vp8Info.isSupported == (WebMContainer.ffmpegURL() != nil))
+
+        // 3. MP4 remote manifest (zero chunk download needed)
+        let mp4Manifest = try makeManifest(files: [
+            ("project.json", 512),
+            ("preview.mp4", 200_000),
+            ("wallpaper.mp4", 40_000_000),
+        ])
+        let mp4Info = try #require(WorkshopDiscovery.inspectRemoteMedia(manifest: mp4Manifest, firstWebMChunk: nil))
+        #expect(mp4Info.formatLabel == "MP4")
+        #expect(mp4Info.isSupported)
+
+        // 4. Scene remote manifest
+        let sceneManifest = try makeManifest(files: [
+            ("project.json", 512),
+            ("scene.pkg", 12_000_000),
+        ])
+        let sceneInfo = try #require(WorkshopDiscovery.inspectRemoteMedia(manifest: sceneManifest, firstWebMChunk: nil))
+        #expect(sceneInfo.isSupported)
+    }
+
+    private static func makeMinimalWebM(
+        codecID: String,
+        width: Int,
+        height: Int,
+        frames: [(ptsMS: Int16, keyframe: Bool, payload: Data)],
+    ) -> Data {
+        func ebmlElement(_ id: [UInt8], _ body: Data) -> Data {
+            var out = Data(id)
+            let count = body.count
+            if count < 127 {
+                out.append(UInt8(0x80 | count))
+            } else {
+                out.append(UInt8(0x40 | ((count >> 8) & 0x3F)))
+                out.append(UInt8(count & 0xFF))
+            }
+            out.append(body)
+            return out
+        }
+
+        func uintBytes(_ value: UInt64) -> Data {
+            if value <= 0xFF { return Data([UInt8(value)]) }
+            if value <= 0xFFFF { return Data([UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]) }
+            if value <= 0xFF_FFFF { return Data([UInt8((value >> 16) & 0xFF), UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF)]) }
+            return Data([
+                UInt8((value >> 24) & 0xFF), UInt8((value >> 16) & 0xFF),
+                UInt8((value >> 8) & 0xFF), UInt8(value & 0xFF),
+            ])
+        }
+
+        let ebmlHeader = ebmlElement([0x1A, 0x45, 0xDF, 0xA3], ebmlElement([0x42, 0x82], Data("webm".utf8)))
+        let info = ebmlElement([0x15, 0x49, 0xA9, 0x66], ebmlElement([0x2A, 0xD7, 0xB1], uintBytes(1_000_000)))
+
+        var videoBody = Data()
+        videoBody.append(ebmlElement([0xB0], uintBytes(UInt64(width))))
+        videoBody.append(ebmlElement([0xBA], uintBytes(UInt64(height))))
+
+        var trackEntryBody = Data()
+        trackEntryBody.append(ebmlElement([0xD7], uintBytes(1))) // TrackNumber = 1
+        trackEntryBody.append(ebmlElement([0x83], uintBytes(1))) // TrackType = video
+        trackEntryBody.append(ebmlElement([0x86], Data(codecID.utf8)))
+        trackEntryBody.append(ebmlElement([0xE0], videoBody))
+        let tracks = ebmlElement([0x16, 0x54, 0xAE, 0x6B], ebmlElement([0xAE], trackEntryBody))
+
+        var clusterBody = Data()
+        clusterBody.append(ebmlElement([0xE7], uintBytes(0))) // Cluster Timecode = 0
+        for frame in frames {
+            var block = Data([0x81]) // TrackNumber 1 (VINT)
+            let pts = UInt16(bitPattern: frame.ptsMS)
+            block.append(UInt8((pts >> 8) & 0xFF))
+            block.append(UInt8(pts & 0xFF))
+            block.append(frame.keyframe ? 0x80 : 0x00)
+            block.append(frame.payload)
+            clusterBody.append(ebmlElement([0xA3], block))
+        }
+        let cluster = ebmlElement([0x1F, 0x43, 0xB6, 0x75], clusterBody)
+
+        var segmentBody = Data()
+        segmentBody.append(info)
+        segmentBody.append(tracks)
+        segmentBody.append(cluster)
+        let segment = ebmlElement([0x18, 0x53, 0x80, 0x67], segmentBody)
+
+        return ebmlHeader + segment
     }
 
     // MARK: - Fixtures

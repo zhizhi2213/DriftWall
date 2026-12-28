@@ -164,6 +164,26 @@ actor SteamContentClient {
         return item
     }
 
+    /// Inspects a remote Workshop item's format and compatibility without downloading the full
+    /// payload: fetches only the 1-3 KB depot manifest, plus the first chunk if the primary
+    /// media file is a `.webm` container so VP9 / AV1 / VP8 can be distinguished before download.
+    func inspectWorkshopItem(_ id: UInt64, of app: UInt32) async throws -> WorkshopVideoInfo? {
+        let item = try await publishedFile(id)
+        guard item.result == 1 else { throw Failure.itemUnavailable(id, eresult: item.result) }
+        guard item.appID == app else { throw Failure.wrongApp(id, app: item.appID) }
+        guard item.manifestID != 0 else { throw Failure.notDepotContent(id) }
+        let manifest = try await manifest(app: item.appID, depot: item.appID, manifestID: item.manifestID)
+
+        var firstWebMChunk: Data?
+        if let primary = WorkshopDiscovery.primaryMediaFile(in: manifest),
+           (primary.path as NSString).pathExtension.lowercased() == "webm",
+           let firstChunk = primary.chunks.first {
+            let key = try await depotKey(app: item.appID, depot: item.appID)
+            firstWebMChunk = try? await chunk(firstChunk, app: item.appID, depot: item.appID, key: key)
+        }
+        return WorkshopDiscovery.inspectRemoteMedia(manifest: manifest, firstWebMChunk: firstWebMChunk)
+    }
+
     func downloadDepot(
         app: UInt32,
         depot: UInt32,

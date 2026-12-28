@@ -167,6 +167,7 @@ nonisolated enum SteamProto {
 nonisolated struct SteamPublishedFile: Sendable, Equatable {
     let id: UInt64
     let result: Int32
+    let creatorID: String?
     let title: String
     let appID: UInt32
     let manifestID: UInt64
@@ -181,6 +182,7 @@ nonisolated struct SteamPublishedFile: Sendable, Equatable {
     init(
         id: UInt64,
         result: Int32,
+        creatorID: String? = nil,
         title: String,
         appID: UInt32,
         manifestID: UInt64,
@@ -194,6 +196,7 @@ nonisolated struct SteamPublishedFile: Sendable, Equatable {
     ) {
         self.id = id
         self.result = result
+        self.creatorID = creatorID
         self.title = title
         self.appID = appID
         self.manifestID = manifestID
@@ -267,6 +270,8 @@ nonisolated extension SteamProto {
     /// Parses a `PublishedFileDetails` message.
     static func parsePublishedFileDetails(_ details: Message) throws -> SteamPublishedFile {
         let id = details.varint(2) ?? 0
+        let rawCreator = details.fixed64(3) ?? details.varint(3) ?? 0
+        let creatorID = rawCreator > 0 ? String(rawCreator) : nil
         let updated = details.varint(20).flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
         let subscribed = details.varint(56).flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil }
         let previewURL = details.string(11).flatMap { $0.isEmpty ? nil : URL(string: $0) }
@@ -277,6 +282,7 @@ nonisolated extension SteamProto {
         return SteamPublishedFile(
             id: id,
             result: details.int32(1) ?? 2,
+            creatorID: creatorID,
             title: details.string(16) ?? "",
             appID: UInt32(truncatingIfNeeded: details.varint(5) ?? 0),
             manifestID: details.fixed64(14) ?? 0,

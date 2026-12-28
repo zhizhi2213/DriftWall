@@ -35,6 +35,9 @@ final class OcclusionMonitor {
     private var activateObserver: (any NSObjectProtocol)?
     private var spaceObserver: (any NSObjectProtocol)?
     private var deactivateObserver: (any NSObjectProtocol)?
+    private var wakeObserver: (any NSObjectProtocol)?
+    private var screenObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var settledCheckTask: Task<Void, Never>?
     @ObservationIgnored private var scheduler: NSBackgroundActivityScheduler?
 
     func startMonitoring() {
@@ -51,7 +54,7 @@ final class OcclusionMonitor {
             object: nil, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.checkOcclusion()
+                self?.handleTransitionEvent()
             }
         }
 
@@ -60,7 +63,7 @@ final class OcclusionMonitor {
             object: nil, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.checkOcclusion()
+                self?.handleTransitionEvent()
             }
         }
 
@@ -69,7 +72,25 @@ final class OcclusionMonitor {
             object: nil, queue: .main,
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.checkOcclusion()
+                self?.handleTransitionEvent()
+            }
+        }
+
+        wakeObserver = center.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleTransitionEvent()
+            }
+        }
+
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil, queue: .main,
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleTransitionEvent()
             }
         }
 
@@ -90,6 +111,21 @@ final class OcclusionMonitor {
         scheduler = activity
 
         checkOcclusion()
+    }
+
+    /// Runs an immediate check and schedules two short post-animation re-checks so swiping
+    /// back from a macOS fullscreen Space resumes playback right after the Space transition
+    /// settles instead of waiting for the 10-second background poll.
+    private func handleTransitionEvent() {
+        checkOcclusion()
+        settledCheckTask?.cancel()
+        settledCheckTask = Task { [weak self] in
+            for delay in [Duration.milliseconds(350), Duration.milliseconds(550)] {
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled else { return }
+                self?.checkOcclusion()
+            }
+        }
     }
 
     private func checkOcclusion() {

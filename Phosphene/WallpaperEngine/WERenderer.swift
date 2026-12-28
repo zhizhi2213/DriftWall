@@ -374,7 +374,9 @@ final nonisolated class WERenderer {
         gl.clear(red: 0, green: 0, blue: 0, alpha: 0)
         gl.blend(.none)
         if layer.copiesBackground {
-            copy(sceneTarget, rect: sceneRect(of: layer), to: previous, linear: true)
+            if !layer.skipsBackgroundCopy {
+                copy(sceneTarget, rect: sceneRect(of: layer), to: previous, linear: true)
+            }
         } else {
             try drawBase(layer, into: previous, time: time)
         }

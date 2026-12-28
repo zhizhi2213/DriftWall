@@ -76,6 +76,7 @@ final class PhospheneManager {
     // MARK: - Init
 
     init() {
+        VideoProbe.registerSupplementalDecoders()
         let defaults = UserDefaults.standard
         defaults.register(defaults: [
             Keys.launchAtLogin: true,

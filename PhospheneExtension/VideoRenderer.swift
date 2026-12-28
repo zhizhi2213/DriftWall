@@ -166,6 +166,7 @@ final class VideoRenderer: @unchecked Sendable {
         still: SendableBox<CGImage?>,
         seedSource: FileIdentity?,
     ) async throws -> VideoRenderer {
+        VideoProbe.registerSupplementalDecoders()
         let asset = AVURLAsset(url: videoURL)
         let tracks = try await asset.loadTracks(withMediaType: .video)
         guard let track = tracks.first else {

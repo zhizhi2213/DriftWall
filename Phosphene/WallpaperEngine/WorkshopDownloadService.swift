@@ -153,6 +153,7 @@ final class WorkshopDownloadService {
                 subscriptions: file.subscriptions,
                 updated: file.timeUpdated ?? file.timeSubscribed ?? .distantPast,
                 tags: file.tags,
+                creatorID: file.creatorID,
             )
         }
         return (items, result.total)
@@ -165,6 +166,13 @@ final class WorkshopDownloadService {
         let client = try await session.contentClient()
         defer { session.release() }
         try await client.setSubscription(numericID, of: Self.wallpaperEngineAppID, subscribed: subscribed)
+    }
+
+    func inspectWorkshopItem(itemID: String) async throws -> WorkshopVideoInfo? {
+        guard session.isSignedIn, let numericID = UInt64(itemID), numericID > 0 else { return nil }
+        let client = try await session.contentClient()
+        defer { session.release() }
+        return try await client.inspectWorkshopItem(numericID, of: Self.wallpaperEngineAppID)
     }
 
     // MARK: - Workshop item download

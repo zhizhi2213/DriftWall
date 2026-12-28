@@ -12,6 +12,12 @@ final class CatalogStore {
         case failed
     }
 
+    enum RemoteProbeState: Equatable {
+        case probing
+        case probed(WorkshopVideoInfo)
+        case unavailable
+    }
+
     /// Where a listed wallpaper stands on this Mac.
     enum Status: Equatable {
         case available
@@ -59,8 +65,23 @@ final class CatalogStore {
     var subscribedSelection: Set<String> = []
     private(set) var subscriptionBusyIDs: Set<String> = []
     private(set) var subscriptionErrors: [String: String] = [:]
+    private(set) var remoteProbes: [String: RemoteProbeState] = [:]
+    @ObservationIgnored private var probeTasks: [String: Task<Void, Never>] = [:]
+
+    /// Followed Steam Workshop creators persisted locally for quick access.
+    private(set) var followedCreators: [FollowedCreator] = []
+    /// Non-nil when the Workshop view is showing one creator's published wallpapers.
+    private(set) var activeAuthor: FollowedCreator?
+    private(set) var authorItems: [CatalogItem] = []
+    private(set) var authorPhase = Phase.idle
+    private(set) var authorTotal = 0
+    var authorSelection: Set<String> = []
 
     @ObservationIgnored private var pendingSubscription: (item: CatalogItem, subscribe: Bool)?
+    @ObservationIgnored private var authorPage = 0
+    @ObservationIgnored private var authorPageCount = 1
+    @ObservationIgnored private var authorGeneration = 0
+    @ObservationIgnored private static let followedCreatorsKey = "followedWorkshopCreators"
 
     var sort = CatalogSort.trending {
         didSet {
@@ -83,13 +104,63 @@ final class CatalogStore {
 
     init(downloader: WorkshopDownloadService) {
         self.downloader = downloader
+        followedCreators = Self.loadFollowedCreators()
         if downloader.isSignedIn {
             hydrateSubscribedCache()
         }
     }
 
+    func probedInfo(for itemID: String) -> WorkshopVideoInfo? {
+        if case let .probed(info) = remoteProbes[itemID] {
+            return info
+        }
+        return nil
+    }
+
+    /// Lazily inspects a selected Steam Workshop item's depot manifest (and first chunk for
+    /// `.webm`) when signed into Steam, caching the format and compatibility in memory.
+    func probeIfNeeded(itemID: String) {
+        guard downloader.isSignedIn else { return }
+        switch remoteProbes[itemID] {
+        case .probing, .probed, .unavailable:
+            return
+        case nil:
+            break
+        }
+        remoteProbes[itemID] = .probing
+        probeTasks[itemID]?.cancel()
+        probeTasks[itemID] = Task { [weak self] in
+            guard let self else { return }
+            defer { self.probeTasks.removeValue(forKey: itemID) }
+            do {
+                if let info = try await self.downloader.inspectWorkshopItem(itemID: itemID) {
+                    self.remoteProbes[itemID] = .probed(info)
+                } else {
+                    self.remoteProbes[itemID] = .unavailable
+                }
+            } catch is CancellationError {
+                if self.remoteProbes[itemID] == .probing {
+                    self.remoteProbes.removeValue(forKey: itemID)
+                }
+            } catch {
+                self.remoteProbes[itemID] = .unavailable
+            }
+        }
+    }
+
     var selectedItem: CatalogItem? {
-        items.first { selection.contains($0.id) }
+        if activeAuthor != nil {
+            return authorItems.first { authorSelection.contains($0.id) }
+        }
+        return items.first { selection.contains($0.id) }
+    }
+
+    func filteredAuthorItems(matching query: String) -> [CatalogItem] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return authorItems }
+        return authorItems.filter { item in
+            item.title.localizedStandardContains(trimmed) || item.id.localizedStandardContains(trimmed)
+        }
     }
 
     var selectedSubscribedItem: CatalogItem? {
@@ -329,8 +400,113 @@ final class CatalogStore {
     }
 
     func toggleSubscription(id: String) {
-        guard let item = items.first(where: { $0.id == id }) ?? subscribedItems.first(where: { $0.id == id }) else { return }
+        guard let item = item(withID: id) else { return }
         toggleSubscription(for: item)
+    }
+
+    func item(withID id: String) -> CatalogItem? {
+        items.first { $0.id == id }
+            ?? authorItems.first { $0.id == id }
+            ?? subscribedItems.first { $0.id == id }
+    }
+
+    // MARK: - Authors & Following
+
+    func isFollowing(creatorID: String) -> Bool {
+        followedCreators.contains { $0.id == creatorID }
+    }
+
+    func creatorDisplayName(for creatorID: String) -> String {
+        if let active = activeAuthor, active.id == creatorID, !active.name.isEmpty {
+            return active.name
+        }
+        if let saved = followedCreators.first(where: { $0.id == creatorID }), !saved.name.isEmpty {
+            return saved.name
+        }
+        return "Steam #\(creatorID.suffix(6))"
+    }
+
+    func toggleFollow(creatorID: String, name: String? = nil) {
+        if let index = followedCreators.firstIndex(where: { $0.id == creatorID }) {
+            followedCreators.remove(at: index)
+        } else {
+            let display = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolved = (display?.isEmpty == false ? display! : creatorDisplayName(for: creatorID))
+            followedCreators.insert(FollowedCreator(id: creatorID, name: resolved, addedAt: Date()), at: 0)
+        }
+        Self.saveFollowedCreators(followedCreators)
+    }
+
+    func unfollow(creatorID: String) {
+        followedCreators.removeAll { $0.id == creatorID }
+        Self.saveFollowedCreators(followedCreators)
+    }
+
+    func openAuthor(id: String, name: String? = nil) {
+        let initialName = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = (initialName?.isEmpty == false ? initialName! : creatorDisplayName(for: id))
+        authorGeneration += 1
+        activeAuthor = FollowedCreator(id: id, name: resolvedName, addedAt: Date())
+        authorItems = []
+        authorSelection = []
+        authorPage = 0
+        authorPageCount = 1
+        authorTotal = 0
+        authorPhase = .idle
+        loadMoreAuthor()
+    }
+
+    func closeAuthor() {
+        authorGeneration += 1
+        activeAuthor = nil
+        authorItems = []
+        authorSelection = []
+        authorPage = 0
+        authorPageCount = 1
+        authorTotal = 0
+        authorPhase = .idle
+    }
+
+    func loadMoreAuthor() {
+        guard let author = activeAuthor, authorPhase != .loading, authorPage < authorPageCount else { return }
+        authorPhase = .loading
+        let generation = authorGeneration
+        let nextPage = authorPage + 1
+        let creatorID = author.id
+        Task(name: "Load author \(creatorID) page \(nextPage)") {
+            let result = try? await WorkshopCatalog.authorPage(creatorID: creatorID, page: nextPage)
+            guard generation == self.authorGeneration else { return }
+            guard let result else {
+                authorPhase = .failed
+                return
+            }
+            if let realName = result.authorName, !realName.isEmpty {
+                if activeAuthor?.id == creatorID {
+                    activeAuthor?.name = realName
+                }
+                if let idx = followedCreators.firstIndex(where: { $0.id == creatorID }),
+                   followedCreators[idx].name != realName {
+                    followedCreators[idx].name = realName
+                    Self.saveFollowedCreators(followedCreators)
+                }
+            }
+            let known = Set(authorItems.map(\.id))
+            authorItems += result.items.filter { !known.contains($0.id) }
+            authorPage = result.page
+            authorPageCount = result.pageCount
+            authorTotal = result.total
+            authorPhase = .loaded
+        }
+    }
+
+    private static func loadFollowedCreators() -> [FollowedCreator] {
+        guard let data = UserDefaults.standard.data(forKey: followedCreatorsKey) else { return [] }
+        return (try? JSONDecoder().decode([FollowedCreator].self, from: data)) ?? []
+    }
+
+    private static func saveFollowedCreators(_ creators: [FollowedCreator]) {
+        guard let data = try? JSONEncoder().encode(creators) else { return }
+        UserDefaults.standard.set(data, forKey: followedCreatorsKey)
     }
 
     func toggleSubscription(for item: CatalogItem) {
@@ -411,7 +587,7 @@ final class CatalogStore {
 
     /// Download a wallpaper directly via DriftWall's native Steam client.
     func get(_ id: String) {
-        let item = items.first { $0.id == id } ?? subscribedItems.first { $0.id == id }
+        let item = item(withID: id)
         downloader.download(itemID: id, title: item?.title, previewURL: item?.preview, kind: item?.kind)
     }
 

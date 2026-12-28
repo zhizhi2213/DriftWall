@@ -155,6 +155,7 @@ enum VideoOptimizationService {
     nonisolated static func loadSource(
         in asset: AVURLAsset, assumeSDR: Bool = false,
     ) async throws -> (track: AVAssetTrack, hdr: VideoProbe.HDRFormat?, assumesSDR: Bool) {
+        VideoProbe.registerSupplementalDecoders()
         let tracks = try await asset.loadTracks(withMediaType: .video)
         guard let track = tracks.first else { throw OptimizationError.noVideoTrack }
         let formats = try await track.load(.formatDescriptions)
@@ -193,6 +194,7 @@ enum VideoOptimizationService {
             return (source.track, source.hdr, source.hdr != nil, true)
         }
         // Match single-video playback and the SDR optimizer's first-track selection.
+        VideoProbe.registerSupplementalDecoders()
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw OptimizationError.noVideoTrack }
         let formats = try await track.load(.formatDescriptions)
         let classification = await VideoProbe.classify(track)

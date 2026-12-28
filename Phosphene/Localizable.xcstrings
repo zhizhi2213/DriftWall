@@ -5293,6 +5293,176 @@
         }
       }
     },
+    "WebM codec %@ isn’t supported on this Mac without ffmpeg.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Mac 缺少 ffmpeg，暂不支持 %@ 编码的 WebM 视频。"
+          }
+        }
+      }
+    },
+    "The WebM file is corrupted or incomplete.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebM 视频文件已损坏或不完整。"
+          }
+        }
+      }
+    },
+    "No video track found in this WebM file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 WebM 文件中未找到视频轨道。"
+          }
+        }
+      }
+    },
+    "No decodable video frames were found in this WebM file.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 WebM 文件中未找到可解码的视频帧。"
+          }
+        }
+      }
+    },
+    "This video format isn’t supported yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚不支持此视频格式。"
+          }
+        }
+      }
+    },
+    "Compatibility": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兼容性"
+          }
+        }
+      }
+    },
+    "Supported": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持"
+          }
+        }
+      }
+    },
+    "Supported · Not Made": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持 · 未制作"
+          }
+        }
+      }
+    },
+    "Supported (Hardware Transcode)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持（硬件转码）"
+          }
+        }
+      }
+    },
+    "Supported (ffmpeg Transcode)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持（ffmpeg 转码）"
+          }
+        }
+      }
+    },
+    "Supported (Hardware Decode)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持（硬件解码）"
+          }
+        }
+      }
+    },
+    "Supported (Software Decode)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持（软件解码）"
+          }
+        }
+      }
+    },
+    "Hardware Decode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "硬件解码"
+          }
+        }
+      }
+    },
+    "Software Decode": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "软件解码"
+          }
+        }
+      }
+    },
+    "Checking format & compatibility…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在探测格式与兼容性…"
+          }
+        }
+      }
+    },
+    "WebM (Check After Download)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebM（下载后确认编码）"
+          }
+        }
+      }
+    },
+    "Supported (Scene Render)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "支持（场景渲染）"
+          }
+        }
+      }
+    },
     "What is sent": {
       "localizations": {
         "zh-Hans": {
@@ -6123,6 +6293,146 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在清除…"
+          }
+        }
+      }
+    },
+    "Animate Workshop Previews on Hover": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "悬停时自动播放创意工坊动图"
+          }
+        }
+      }
+    },
+    "Play animated GIF previews when hovering over Workshop cards. Turn off to keep sharper still thumbnails.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鼠标悬停在创意工坊卡片上时播放动态 GIF 预览；关闭后保持高清静图，仍可通过“预览”按钮播放动图。"
+          }
+        }
+      }
+    },
+    "Creator": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作者"
+          }
+        }
+      }
+    },
+    "More by Creator": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同作者作品"
+          }
+        }
+      }
+    },
+    "View Creator’s Wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看该作者的全部壁纸"
+          }
+        }
+      }
+    },
+    "Follow Creator": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关注作者"
+          }
+        }
+      }
+    },
+    "Unfollow Creator": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消关注作者"
+          }
+        }
+      }
+    },
+    "Following": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已关注"
+          }
+        }
+      }
+    },
+    "Back to Workshop": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回创意工坊"
+          }
+        }
+      }
+    },
+    "Open in Steam": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Steam 中打开"
+          }
+        }
+      }
+    },
+    "Open Creator in Steam": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Steam 中打开作者主页"
+          }
+        }
+      }
+    },
+    "Couldn’t Load Creator’s Wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载该作者的壁纸"
+          }
+        }
+      }
+    },
+    "No Public Wallpapers": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无公开壁纸"
+          }
+        }
+      }
+    },
+    "This creator has no public Wallpaper Engine items.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该作者暂无公开的 Wallpaper Engine 壁纸。"
           }
         }
       }

@@ -1,7 +1,6 @@
 import AVFoundation
 import Propofol
 import SwiftUI
-import VideoToolbox
 
 /// The inspector column: what is selected in the current section.
 struct LibraryInspector: View {
@@ -196,24 +195,8 @@ nonisolated struct VideoCodec: Equatable {
     let isHardwareDecoded: Bool
 
     static func load(from url: URL) async -> VideoCodec? {
-        let asset = AVURLAsset(url: url)
-        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
-              let description = try? await track.load(.formatDescriptions).first
-        else { return nil }
-        let code = CMFormatDescriptionGetMediaSubType(description)
-        let label = switch code {
-        case kCMVideoCodecType_HEVC: "HEVC"
-        case kCMVideoCodecType_H264: "H.264"
-        case kCMVideoCodecType_VP9: "VP9"
-        case kCMVideoCodecType_AV1: "AV1"
-        default: fourCharacterCode(code)
-        }
-        return VideoCodec(label: label, isHardwareDecoded: VTIsHardwareDecodeSupported(code))
-    }
-
-    private static func fourCharacterCode(_ code: FourCharCode) -> String {
-        let bytes = [24, 16, 8, 0].map { UInt8((code >> $0) & 0xFF) }
-        return String(bytes: bytes, encoding: .ascii)?.trimmingCharacters(in: .whitespaces) ?? "—"
+        guard let info = await VideoProbe.inspectCodec(url) else { return nil }
+        return VideoCodec(label: info.label, isHardwareDecoded: info.isHardwareDecoded)
     }
 }
 
@@ -386,7 +369,10 @@ struct VideoInspector: View {
             rows.append(InfoRow(label: String(localized: "Dynamic Range"), value: range))
         }
         if let codec {
-            rows.append(InfoRow(label: String(localized: "Codec"), value: codec.label))
+            let decodeLabel = codec.isHardwareDecoded
+                ? String(localized: "Hardware Decode")
+                : String(localized: "Software Decode")
+            rows.append(InfoRow(label: String(localized: "Codec"), value: "\(codec.label) · \(decodeLabel)"))
         }
         let added = entry.dateAdded.formatted(date: .abbreviated, time: .omitted)
         rows.append(InfoRow(label: String(localized: "Added"), value: added))
@@ -779,8 +765,16 @@ struct DownloadInspector: View {
                 Text(verbatim: reason)
             } icon: {
                 Image(systemName: "nosign")
+                    .foregroundStyle(.secondary)
             }
-        case .available, .made:
+        case .available:
+            Label {
+                Text(verbatim: workshop.videoInfo[item.id]?.supportSummary ?? String(localized: "Supported"))
+            } icon: {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            }
+        case .made:
             EmptyView()
         }
     }
@@ -839,6 +833,10 @@ struct DownloadInspector: View {
     /// download's size.
     private func facts(video: VideoDeploymentService.EntryInfo?) -> [InfoRow] {
         var rows = [InfoRow(label: String(localized: "Type"), value: item.kind.name)]
+        if let info = workshop.videoInfo[item.id] {
+            rows.append(InfoRow(label: String(localized: "Format"), value: info.formatLabel))
+            rows.append(InfoRow(label: String(localized: "Compatibility"), value: info.supportSummary))
+        }
         if let video {
             rows += videoFacts(video)
         } else {
@@ -932,6 +930,10 @@ private struct CatalogInspector: View {
     @Environment(WorkshopLibrary.self) private var workshop
     @Environment(WorkshopDownloadService.self) private var downloader
 
+    private var mediaInfo: WorkshopVideoInfo? {
+        workshop.videoInfo[item.id] ?? catalog.probedInfo(for: item.id)
+    }
+
     var body: some View {
         let status = catalog.status(of: item.id, downloaded: workshop.item(item.id) == nil ? [] : [item.id])
         let subscribed = catalog.isSubscribed(item.id)
@@ -942,9 +944,14 @@ private struct CatalogInspector: View {
                     store.previewingCatalogItem = item
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: item.title)
-                        .font(.headline)
-                        .lineLimit(3)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: item.title)
+                            .font(.headline)
+                            .lineLimit(3)
+                        compatibilityLine
+                            .font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     HStack(spacing: 8) {
                         action(status)
                         subscriptionButton(subscribed: subscribed, busy: updatingSubscription)
@@ -970,10 +977,82 @@ private struct CatalogInspector: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 InfoRows(rows: facts)
+                if let creatorID = item.creatorID {
+                    InspectorSection(title: "Creator") {
+                        let following = catalog.isFollowing(creatorID: creatorID)
+                        HStack(spacing: 8) {
+                            Button {
+                                store.openAuthor(id: creatorID)
+                            } label: {
+                                Label("More by Creator", systemImage: "person.crop.circle")
+                                    .frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+
+                            Button {
+                                catalog.toggleFollow(creatorID: creatorID)
+                            } label: {
+                                Image(systemName: following ? "person.fill.checkmark" : "person.badge.plus")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel(following ? "Unfollow Creator" : "Follow Creator")
+                            .help(following ? "Unfollow Creator" : "Follow Creator")
+                        }
+                    }
+                }
                 Button("Open Workshop Page") { workshop.openWorkshopPage(ofID: item.id) }
                     .buttonStyle(.link)
             }
             .inspectorPadding()
+        }
+        .task(id: "\(item.id)-\(downloader.isSignedIn)") {
+            if workshop.videoInfo[item.id] == nil, downloader.isSignedIn {
+                catalog.probeIfNeeded(itemID: item.id)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var compatibilityLine: some View {
+        if let info = mediaInfo {
+            if info.isSupported {
+                Label {
+                    Text(verbatim: info.supportSummary)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                }
+            } else {
+                Label {
+                    Text(verbatim: info.unsupportedReason ?? info.supportSummary)
+                } icon: {
+                    Image(systemName: "nosign")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } else if catalog.remoteProbes[item.id] == .probing {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.mini)
+                Text("Checking format & compatibility…")
+                    .foregroundStyle(.secondary)
+            }
+        } else if item.kind == .web {
+            Label {
+                Text("Web wallpapers aren’t supported yet.")
+            } icon: {
+                Image(systemName: "nosign")
+                    .foregroundStyle(.secondary)
+            }
+        } else if item.kind == .application {
+            Label {
+                Text("Application wallpapers are Windows programs.")
+            } icon: {
+                Image(systemName: "nosign")
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -1057,8 +1136,14 @@ private struct CatalogInspector: View {
     }
 
     private var facts: [InfoRow] {
-        [
-            InfoRow(label: String(localized: "Type"), value: item.kind.name),
+        var rows = [InfoRow(label: String(localized: "Type"), value: item.kind.name)]
+        if let info = mediaInfo {
+            rows.append(InfoRow(label: String(localized: "Format"), value: info.formatLabel))
+            rows.append(InfoRow(label: String(localized: "Compatibility"), value: info.supportSummary))
+        } else if item.kind == .web || item.kind == .application {
+            rows.append(InfoRow(label: String(localized: "Compatibility"), value: String(localized: "Unsupported")))
+        }
+        rows += [
             InfoRow(
                 label: String(localized: "Size"),
                 value: ByteCountFormatter.string(fromByteCount: item.fileSize, countStyle: .file),
@@ -1068,6 +1153,7 @@ private struct CatalogInspector: View {
                 label: String(localized: "Updated"), value: item.updated.formatted(date: .abbreviated, time: .omitted),
             ),
         ]
+        return rows
     }
 }
 
