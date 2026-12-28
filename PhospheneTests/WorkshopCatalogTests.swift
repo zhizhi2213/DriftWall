@@ -183,6 +183,42 @@ struct WorkshopCatalogTests {
         #expect(decoded.items == original.items)
     }
 
+    @Test
+    func `disk cache prunes expired and oldest files to stay under limit`() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("driftwall-cache-test-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func write(_ name: String, bytes: Int, age: TimeInterval) throws {
+            let url = dir.appendingPathComponent(name)
+            try Data(repeating: 0xAB, count: bytes).write(to: url)
+            try FileManager.default.setAttributes(
+                [.modificationDate: now.addingTimeInterval(-age)],
+                ofItemAtPath: url.path,
+            )
+        }
+
+        try write("expired.bin", bytes: 100, age: 20 * 86_400)
+        try write("oldest.bin", bytes: 120, age: 5 * 86_400)
+        try write("middle.bin", bytes: 100, age: 2 * 86_400)
+        try write("newest.bin", bytes: 80, age: 60)
+
+        #expect(DiskCacheMaintenance.directoryBytes(at: dir) == 400)
+
+        let result = DiskCacheMaintenance.prune(directory: dir, maxBytes: 200, maxAge: 14 * 86_400, now: now)
+        #expect(result.removedFiles == 2)
+        #expect(result.remainingBytes == 180)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("expired.bin").path))
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("oldest.bin").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("middle.bin").path))
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("newest.bin").path))
+
+        DiskCacheMaintenance.clearDirectory(dir)
+        #expect(DiskCacheMaintenance.directoryBytes(at: dir) == 0)
+    }
+
     // MARK: - Fixtures
 
     /// A page with the given `results` array, page numbers and query key, wrapped the way

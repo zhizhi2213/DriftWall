@@ -78,6 +78,7 @@ nonisolated enum ThumbnailCache {
             let file = diskURL(for: url)
             if FileManager.default.fileExists(atPath: file.path),
                let fromDisk = PreviewImage.thumbnail(at: file, maxPixels: maxPixels) {
+                DiskCacheMaintenance.touch(file)
                 unsafe remoteCache.setObject(fromDisk, forKey: url as NSURL)
                 return fromDisk
             }

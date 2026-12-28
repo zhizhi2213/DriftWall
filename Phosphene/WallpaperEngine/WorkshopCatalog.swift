@@ -368,3 +368,136 @@ private nonisolated extension Int64 {
         }
     }
 }
+
+/// Automatic LRU + TTL pruning and manual cleanup for DriftWall's Workshop disk caches.
+nonisolated enum DiskCacheMaintenance {
+    static let thumbnailsLimitBytes: Int64 = 50 * 1_024 * 1_024
+    static let thumbnailsMaxAge: TimeInterval = 30 * 86_400
+    static let previewsLimitBytes: Int64 = 200 * 1_024 * 1_024
+    static let previewsMaxAge: TimeInterval = 14 * 86_400
+
+    static var rootDirectory: URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("DriftWall", isDirectory: true)
+    }
+
+    static var thumbnailsDirectory: URL {
+        rootDirectory.appendingPathComponent("remote-thumbnails", isDirectory: true)
+    }
+
+    static var previewsDirectory: URL {
+        rootDirectory.appendingPathComponent("remote-previews", isDirectory: true)
+    }
+
+    static var catalogDirectory: URL {
+        rootDirectory.appendingPathComponent("catalog", isDirectory: true)
+    }
+
+    /// Updates a cache file's modification date when it hasn't been touched recently,
+    /// giving APFS/HFS+ a reliable LRU timestamp without thrashing metadata on every read.
+    static func touch(_ url: URL, now: Date = Date()) {
+        guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey]),
+              let modified = values.contentModificationDate,
+              now.timeIntervalSince(modified) > 3_600
+        else { return }
+        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+    }
+
+    /// Removes expired files and evicts oldest files until `directory` fits within `maxBytes`.
+    @discardableResult
+    static func prune(
+        directory: URL,
+        maxBytes: Int64,
+        maxAge: TimeInterval,
+        now: Date = Date(),
+    ) -> (removedFiles: Int, remainingBytes: Int64) {
+        let fileManager = FileManager.default
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        guard let urls = try? fileManager.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles],
+        ) else {
+            return (0, 0)
+        }
+
+        struct Entry {
+            let url: URL
+            let size: Int64
+            let modified: Date
+        }
+
+        var kept: [Entry] = []
+        var removed = 0
+        var totalBytes: Int64 = 0
+
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true
+            else { continue }
+            let size = Int64(values.fileSize ?? 0)
+            let modified = values.contentModificationDate ?? .distantPast
+            if now.timeIntervalSince(modified) > maxAge {
+                if (try? fileManager.removeItem(at: url)) != nil {
+                    removed += 1
+                }
+            } else {
+                kept.append(Entry(url: url, size: size, modified: modified))
+                totalBytes += size
+            }
+        }
+
+        if totalBytes > maxBytes {
+            kept.sort { $0.modified < $1.modified }
+            for entry in kept where totalBytes > maxBytes {
+                if (try? fileManager.removeItem(at: entry.url)) != nil {
+                    removed += 1
+                    totalBytes -= entry.size
+                }
+            }
+        }
+
+        return (removed, max(0, totalBytes))
+    }
+
+    static func pruneAll(now: Date = Date()) {
+        prune(directory: thumbnailsDirectory, maxBytes: thumbnailsLimitBytes, maxAge: thumbnailsMaxAge, now: now)
+        prune(directory: previewsDirectory, maxBytes: previewsLimitBytes, maxAge: previewsMaxAge, now: now)
+    }
+
+    static func directoryBytes(at directory: URL) -> Int64 {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles],
+        ) else { return 0 }
+        var total: Int64 = 0
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true
+            else { continue }
+            total += Int64(values.fileSize ?? 0)
+        }
+        return total
+    }
+
+    static func totalCachedBytes() -> Int64 {
+        directoryBytes(at: thumbnailsDirectory)
+            + directoryBytes(at: previewsDirectory)
+            + directoryBytes(at: catalogDirectory)
+    }
+
+    static func clearDirectory(_ directory: URL) {
+        let fileManager = FileManager.default
+        guard let urls = try? fileManager.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles],
+        ) else { return }
+        for url in urls {
+            try? fileManager.removeItem(at: url)
+        }
+    }
+
+    static func clearAllDiskCaches() {
+        clearDirectory(thumbnailsDirectory)
+        clearDirectory(previewsDirectory)
+        clearDirectory(catalogDirectory)
+    }
+}

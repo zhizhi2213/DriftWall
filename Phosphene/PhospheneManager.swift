@@ -107,6 +107,10 @@ final class PhospheneManager {
         downloader.onAssetsDownloaded = { [weak self] in
             self?.workshop.refresh()
         }
+
+        Task.detached(priority: .utility) {
+            DiskCacheMaintenance.pruneAll()
+        }
     }
 
     // MARK: - Library Actions

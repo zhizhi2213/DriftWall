@@ -118,6 +118,10 @@ nonisolated enum PreviewImage {
         url.flatMap { unsafe remoteAnimatedCache.object(forKey: $0 as NSURL) }
     }
 
+    static func removeAllRemoteAnimated() {
+        unsafe remoteAnimatedCache.removeAllObjects()
+    }
+
     /// Downloads a remote Workshop preview image/GIF within size and frame bounds for playback,
     /// with on-disk caching and in-flight deduplication across hover, inspector, and sheet views.
     @concurrent
@@ -134,6 +138,7 @@ nonisolated enum PreviewImage {
             let data: Data
             if let cachedData = try? Data(contentsOf: diskFile),
                !cachedData.isEmpty, cachedData.count <= maxRemoteAnimatedBytes {
+                DiskCacheMaintenance.touch(diskFile)
                 data = cachedData
             } else {
                 guard let (fetched, response) = try? await remoteAnimatedSession.data(from: url),
