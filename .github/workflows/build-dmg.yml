@@ -10,19 +10,19 @@ on:
       runner:
         description: "macOS 26 runner label"
         required: false
-        default: "macos-26-intel"
+        default: "macos-26"
         type: choice
         options:
-          - macos-26-intel
           - macos-26
+          - macos-26-intel
 
 permissions:
   contents: write
 
 jobs:
   build-dmg:
-    name: Build DriftWall (macOS 26 Universal)
-    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    name: Build DriftWall (macOS 26 Apple Silicon)
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
 
     steps:
@@ -58,14 +58,14 @@ jobs:
             CODE_SIGN_IDENTITY="-" \
             DEVELOPMENT_TEAM=""
 
-      - name: Build DriftWall (Release Universal)
+      - name: Build DriftWall (Release arm64)
         run: |
           xcodebuild build \
             -project DriftWall.xcodeproj \
             -scheme DriftWall \
             -configuration Release \
             -derivedDataPath build \
-            ARCHS="arm64 x86_64" \
+            ARCHS="arm64" \
             ONLY_ACTIVE_ARCH=NO \
             SWIFT_STRICT_MEMORY_SAFETY=NO \
             SWIFT_TREAT_WARNINGS_AS_ERRORS=NO \
